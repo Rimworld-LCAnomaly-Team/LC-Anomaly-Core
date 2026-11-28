@@ -121,4 +121,19 @@
   <LC_SkillStage_Thrust>突刺</LC_SkillStage_Thrust>
   <LC_SkillStage_Tick>锯刃狂切</LC_SkillStage_Tick>
   <LC_SkillStage_Volley>死蝶连射</LC_SkillStage_Volley>
+
+  <LC_PanicPulse_Fortitude>恐慌：暴怒伤人</LC_PanicPulse_Fortitude>
+  <LC_PanicPulse_Prudence>恐慌：自残倾向</LC_PanicPulse_Prudence>
+  <LC_PanicPulse_Temperance>恐慌：精神传染</LC_PanicPulse_Temperance>
+  <LC_PanicPulse_Justice>恐慌：破坏收容</LC_PanicPulse_Justice>
+  <LC_PanicSabotageMsg>{0} 在正义恐慌状态下破坏了 {1} 的收容设施，导致逆卡巴拉计数器下降！</LC_PanicSabotageMsg>
+
+  <LC_Stat_EgoRequiredGrade>员工等级需求：{0} 级以上</LC_Stat_EgoRequiredGrade>
+  <LC_EgoReq_Unassigned>未分配部门</LC_EgoReq_Unassigned>
+  <LC_EgoReq_InsufficientGrade>需要脑叶员工等级 {0} 级以上（{1} 级 E.G.O；当前：{2}）</LC_EgoReq_InsufficientGrade>
+
+  <LC_Settings_EnforceEgoRequirements>启用 E.G.O 装备员工等级需求限制</LC_Settings_EnforceEgoRequirements>
+  <LC_Settings_EnforceEgoRequirementsDesc>开启后，殖民者必须激活部门员工档案并达到对应综合等级（HE=II / WAW=III / ALEPH=IV），方可装备或穿戴对应风险等级的原创 E.G.O 武器与护甲。</LC_Settings_EnforceEgoRequirementsDesc>
+  <LC_Settings_MaskCodexWorkPreview>未解密工作偏好时隐藏工作成功率预览</LC_Settings_MaskCodexWorkPreview>
+  <LC_Settings_MaskCodexWorkPreviewDesc>开启后，若尚未在管理档案图鉴中解锁对应异想体的“工作偏好矩阵”，收容工作面板将隐藏具体的预估成功率数字与档位。</LC_Settings_MaskCodexWorkPreviewDesc>
 </LanguageData>

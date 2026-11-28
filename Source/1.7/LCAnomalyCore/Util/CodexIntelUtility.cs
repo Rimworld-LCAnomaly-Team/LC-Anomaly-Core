@@ -216,6 +216,32 @@ namespace LCAnomalyCore.Util
             return GetCompletionSnapshot().milestoneTier >= 4;
         }
 
+        /// <summary>按 ThingDef 查找对应的管理档案图鉴条目（优先匹配主实体或关联实体）。</summary>
+        public static AbnormalityCodexEntryDef FindEntryForThingDef(ThingDef entityDef)
+        {
+            if (entityDef == null)
+            {
+                return null;
+            }
+
+            List<AbnormalityCodexEntryDef> entries = DefDatabase<AbnormalityCodexEntryDef>.AllDefsListForReading;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                AbnormalityCodexEntryDef entry = entries[i];
+                if (entry == null) continue;
+                if (entry.PrimaryEntityDef == entityDef || entry.defName == entityDef.defName)
+                {
+                    return entry;
+                }
+                if (entry.linkedThings != null && entry.linkedThings.Contains(entityDef))
+                {
+                    return entry;
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>读取指定异想体在 I~V 级员工属性下的工作偏好矩阵。</summary>
         public static bool TryGetWorkMatrix(ThingDef entityDef, out Dictionary<EAnomalyWorkType, float[]> matrix)
         {

@@ -121,4 +121,19 @@
   <LC_SkillStage_Thrust>Piercing thrust</LC_SkillStage_Thrust>
   <LC_SkillStage_Tick>Saw flurry</LC_SkillStage_Tick>
   <LC_SkillStage_Volley>Butterfly round</LC_SkillStage_Volley>
+
+  <LC_PanicPulse_Fortitude>PANIC: MURDER</LC_PanicPulse_Fortitude>
+  <LC_PanicPulse_Prudence>PANIC: SELF-HARM</LC_PanicPulse_Prudence>
+  <LC_PanicPulse_Temperance>PANIC: CONTAGION</LC_PanicPulse_Temperance>
+  <LC_PanicPulse_Justice>PANIC: SABOTAGE</LC_PanicPulse_Justice>
+  <LC_PanicSabotageMsg>{0} sabotaged {1}'s containment, lowering its Qliphoth Counter!</LC_PanicSabotageMsg>
+
+  <LC_Stat_EgoRequiredGrade>Required Employee Grade: {0}+</LC_Stat_EgoRequiredGrade>
+  <LC_EgoReq_Unassigned>Unassigned</LC_EgoReq_Unassigned>
+  <LC_EgoReq_InsufficientGrade>Requires Employee Grade {0}+ ({1} E.G.O; current: {2})</LC_EgoReq_InsufficientGrade>
+
+  <LC_Settings_EnforceEgoRequirements>Enforce E.G.O Employee Grade Requirements</LC_Settings_EnforceEgoRequirements>
+  <LC_Settings_EnforceEgoRequirementsDesc>When enabled, colonists must reach the required Lobotomy Corporation Employee Grade (HE=II, WAW=III, ALEPH=IV) to equip or wear authored E.G.O weapons and suits.</LC_Settings_EnforceEgoRequirementsDesc>
+  <LC_Settings_MaskCodexWorkPreview>Hide Work Success Preview Until Codex Unlock</LC_Settings_MaskCodexWorkPreview>
+  <LC_Settings_MaskCodexWorkPreviewDesc>When enabled, work preference success percentages in the containment work dialog remain hidden until you unlock that Abnormality's Work Preferences in the Codex.</LC_Settings_MaskCodexWorkPreviewDesc>
 </LanguageData>

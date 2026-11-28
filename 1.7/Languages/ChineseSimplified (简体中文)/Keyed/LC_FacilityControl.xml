@@ -53,4 +53,5 @@
   <LC_FacilityTab_BtnDept>部门</LC_FacilityTab_BtnDept>
   <LC_FacilityTab_OpenExtraction>提取异想体</LC_FacilityTab_OpenExtraction>
   <LC_FacilityTab_NoDepartmentCore>当前地图尚未建造任何部门核心。</LC_FacilityTab_NoDepartmentCore>
+  <LC_OffscreenRadar_ClickToJump>[{1}] {0}（视野外威胁）— 点击跳转定位</LC_OffscreenRadar_ClickToJump>
 </LanguageData>

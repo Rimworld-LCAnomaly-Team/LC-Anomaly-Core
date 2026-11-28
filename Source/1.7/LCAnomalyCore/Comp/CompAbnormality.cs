@@ -290,9 +290,9 @@ namespace LCAnomalyCore.Comp
             //如果出逃提醒就弹出逃信封和计算警报点数
             if (Props.shouldNotifyWhenEscape)
             {
-                //TODO 这个写的不对，需要研究如何格式化
+                string entityLabel = parent?.LabelCap ?? parent?.def?.LabelCap ?? "Abnormality";
                 Find.LetterStack.ReceiveLetter(LetterMaker.MakeLetter("LC_AbnormalityEscapedLabel".Translate(),
-                    "LC_AbnormalityEscapedText".Translate(parent.LabelCap), LetterDefOf.ThreatBig, parent));
+                    "LC_AbnormalityEscapedText".Translate(entityLabel), LetterDefOf.ThreatBig, parent));
 
                 //如果未启用警报系统，就不更新警报点数
                 if (Setting_LCAnomalyCore_Main.Settings.If_EnableLCWarning)

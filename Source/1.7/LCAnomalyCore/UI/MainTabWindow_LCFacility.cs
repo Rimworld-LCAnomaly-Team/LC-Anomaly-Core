@@ -16,10 +16,24 @@ using Verse.Sound;
 namespace LCAnomalyCore.UI
 {
     /// <summary>
-    /// 设施收容总控台（MainTab）：一屏集中监控收容室状态、熔毁波次、出逃威胁与 LC 员工美德配装。
+    /// 设施收容总控台（MainTab）：采用脑叶公司黑曜金红指挥终端风格，一屏集中监控收容室状态、熔毁波次、出逃威胁与 LC 员工美德配装。
     /// </summary>
+    [StaticConstructorOnStartup]
     public class MainTabWindow_LCFacility : MainTabWindow
     {
+        private static readonly Texture2D TexWindowBg = ContentFinder<Texture2D>.Get("UI/Codex/Codex_WindowBg", false);
+        private static readonly Texture2D TexHeaderBanner = ContentFinder<Texture2D>.Get("UI/Codex/Codex_HeaderBanner", false);
+        private static readonly Texture2D TexPanelFrame = ContentFinder<Texture2D>.Get("UI/Codex/Codex_PanelFrame", false);
+        private static readonly Texture2D TexSectionBar = ContentFinder<Texture2D>.Get("UI/Codex/Codex_SectionBar", false);
+        private static readonly Texture2D TexTabNormal = ContentFinder<Texture2D>.Get("UI/Codex/Codex_TabNormal", false);
+        private static readonly Texture2D TexTabActive = ContentFinder<Texture2D>.Get("UI/Codex/Codex_TabActive", false);
+        private static readonly Texture2D TexHazardDivider = ContentFinder<Texture2D>.Get("UI/Codex/Codex_HazardDivider", false);
+
+        private static readonly Color PanelBgFallback = new Color(0.06f, 0.07f, 0.09f, 0.94f);
+        private static readonly Color GoldAccentColor = new Color(0.95f, 0.84f, 0.44f, 1f);
+        private static readonly Color CrimsonAccentColor = new Color(0.90f, 0.22f, 0.22f, 1f);
+        private static readonly Color BorderSubtleColor = new Color(0.35f, 0.32f, 0.24f, 0.72f);
+
         private enum FacilityTab
         {
             Rooms,
@@ -48,7 +62,15 @@ namespace LCAnomalyCore.UI
         private Vector2 roomsScrollPos;
         private Vector2 employeesScrollPos;
 
-        public override Vector2 InitialSize => new Vector2(1040f, 680f);
+        public override Vector2 InitialSize => new Vector2(1060f, 690f);
+
+        protected override float Margin => 0f;
+
+        public MainTabWindow_LCFacility()
+        {
+            doWindowBackground = false;
+            drawShadow = true;
+        }
 
         public override void DoWindowContents(Rect inRect)
         {
@@ -59,19 +81,38 @@ namespace LCAnomalyCore.UI
 
             try
             {
-                DrawTopHeader(new Rect(inRect.x, inRect.y, inRect.width, 54f), map);
-
-                Rect tabArea = new Rect(inRect.x, inRect.y + 92f, inRect.width, inRect.height - 92f);
-                List<TabRecord> tabs = new List<TabRecord>
+                if (TexWindowBg != null)
                 {
-                    new TabRecord("LC_FacilityTab_Rooms".Translate(), () => activeTab = FacilityTab.Rooms, activeTab == FacilityTab.Rooms),
-                    new TabRecord("LC_FacilityTab_Employees".Translate(), () => activeTab = FacilityTab.Employees, activeTab == FacilityTab.Employees)
-                };
+                    GUI.DrawTexture(inRect, TexWindowBg, ScaleMode.StretchToFill);
+                }
+                else
+                {
+                    Widgets.DrawBoxSolidWithOutline(inRect, new Color(0.05f, 0.06f, 0.08f, 0.98f), GoldAccentColor);
+                }
 
-                Widgets.DrawMenuSection(tabArea);
-                TabDrawer.DrawTabs(tabArea, tabs);
+                Rect workRect = inRect.ContractedBy(14f);
 
-                Rect contentRect = tabArea.ContractedBy(10f);
+                DrawTopHeader(new Rect(workRect.x, workRect.y, workRect.width, 62f), map);
+
+                if (TexHazardDivider != null)
+                {
+                    GUI.DrawTexture(new Rect(workRect.x, workRect.y + 65f, workRect.width, 6f), TexHazardDivider, ScaleMode.StretchToFill);
+                }
+
+                float tabY = workRect.y + 74f;
+                DrawLobCorpTabStrip(new Rect(workRect.x, tabY, workRect.width, 32f));
+
+                Rect panelRect = new Rect(workRect.x, tabY + 38f, workRect.width, workRect.yMax - (tabY + 38f));
+                if (TexPanelFrame != null)
+                {
+                    GUI.DrawTexture(panelRect, TexPanelFrame, ScaleMode.StretchToFill);
+                }
+                else
+                {
+                    Widgets.DrawBoxSolidWithOutline(panelRect, PanelBgFallback, BorderSubtleColor);
+                }
+
+                Rect contentRect = panelRect.ContractedBy(12f);
                 if (map == null)
                 {
                     Text.Font = GameFont.Small;
@@ -98,16 +139,71 @@ namespace LCAnomalyCore.UI
             }
         }
 
+        private void DrawLobCorpTabStrip(Rect rect)
+        {
+            FacilityTab[] tabs = { FacilityTab.Rooms, FacilityTab.Employees };
+            string[] labels =
+            {
+                "LC_FacilityTab_Rooms".Translate().ToString(),
+                "LC_FacilityTab_Employees".Translate().ToString()
+            };
+
+            float x = rect.x;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                float w = Mathf.Max(164f, Text.CalcSize(labels[i]).x + 34f);
+                Rect tabRect = new Rect(x, rect.y, w, rect.height);
+                bool active = activeTab == tabs[i];
+                DrawLobCorpButton(tabRect, labels[i], active);
+                if (Widgets.ButtonInvisible(tabRect) && !active)
+                {
+                    activeTab = tabs[i];
+                    RimWorld.SoundDefOf.Tick_Tiny.PlayOneShotOnCamera();
+                }
+                x += w + 8f;
+            }
+        }
+
+        private static void DrawLobCorpButton(Rect rect, string label, bool activeLook)
+        {
+            bool hovered = Mouse.IsOver(rect);
+            Texture2D tex = (activeLook || hovered) ? TexTabActive : TexTabNormal;
+            if (tex != null)
+            {
+                GUI.color = hovered && !activeLook ? new Color(1.10f, 1.08f, 1.02f, 1f) : Color.white;
+                GUI.DrawTexture(rect, tex, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                Widgets.DrawBoxSolidWithOutline(
+                    rect,
+                    activeLook ? new Color(0.22f, 0.10f, 0.11f, 0.96f) : new Color(0.09f, 0.11f, 0.14f, 0.94f),
+                    (activeLook || hovered) ? GoldAccentColor : BorderSubtleColor);
+            }
+
+            GUI.color = (activeLook || hovered) ? GoldAccentColor : Color.white;
+            Text.Font = GameFont.Small;
+            Text.Anchor = TextAnchor.MiddleCenter;
+            Widgets.LabelFit(rect.ContractedBy(4f, 0f), label);
+            GUI.color = Color.white;
+        }
+
         private void DrawTopHeader(Rect rect, Map map)
         {
-            Widgets.DrawBoxSolid(rect, new Color(0.08f, 0.10f, 0.13f, 0.94f));
-            GUI.color = new Color(0.26f, 0.34f, 0.42f, 0.90f);
-            Widgets.DrawBox(rect, 1);
-            GUI.color = Color.white;
+            if (TexHeaderBanner != null)
+            {
+                GUI.DrawTexture(rect, TexHeaderBanner, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                Widgets.DrawBoxSolidWithOutline(rect, new Color(0.08f, 0.10f, 0.13f, 0.96f), CrimsonAccentColor);
+            }
 
             Text.Font = GameFont.Medium;
             Text.Anchor = TextAnchor.MiddleLeft;
-            Widgets.Label(new Rect(rect.x + 12f, rect.y + 4f, 250f, 28f), "LC_FacilityTab_Title".Translate());
+            GUI.color = GoldAccentColor;
+            Widgets.Label(new Rect(rect.x + 16f, rect.y + 6f, 290f, 28f), "LC_FacilityTab_Title".Translate());
+            GUI.color = Color.white;
 
             if (map == null)
             {
@@ -119,16 +215,16 @@ namespace LCAnomalyCore.UI
             MapComponent_LCQliphothMeltdown meltdownMgr = map.GetComponent<MapComponent_LCQliphothMeltdown>();
             int activeMeltdowns = meltdownMgr?.ActiveMeltdownCount ?? 0;
 
-            float pillX = rect.x + 12f;
-            float pillY = rect.y + 30f;
+            float pillX = rect.x + 16f;
+            float pillY = rect.y + 36f;
             Text.Font = GameFont.Tiny;
 
-            DrawKpiChip(new Rect(pillX, pillY, 130f, 18f),
+            DrawKpiChip(new Rect(pillX, pillY, 128f, 19f),
                 "LC_FacilityTab_KpiContained".Translate(occupiedRooms.Count),
                 new Color(0.45f, 0.84f, 1.0f));
-            pillX += 136f;
+            pillX += 134f;
 
-            Rect meltdownChip = new Rect(pillX, pillY, 130f, 18f);
+            Rect meltdownChip = new Rect(pillX, pillY, 128f, 19f);
             Color meltdownColor = activeMeltdowns > 0 ? new Color(1.0f, 0.36f, 0.28f) : new Color(0.65f, 0.72f, 0.78f);
             DrawKpiChip(meltdownChip, "LC_FacilityTab_KpiMeltdown".Translate(activeMeltdowns), meltdownColor);
             if (activeMeltdowns > 0 && Widgets.ButtonInvisible(meltdownChip))
@@ -139,16 +235,16 @@ namespace LCAnomalyCore.UI
                     JumpAndSelect(urgent);
                 }
             }
-            pillX += 136f;
+            pillX += 134f;
 
-            Rect escapedChip = new Rect(pillX, pillY, 130f, 18f);
+            Rect escapedChip = new Rect(pillX, pillY, 128f, 19f);
             Color escapedColor = escaped.Count > 0 ? new Color(1.0f, 0.28f, 0.38f) : new Color(0.55f, 0.85f, 0.62f);
             DrawKpiChip(escapedChip, "LC_FacilityTab_KpiEscaped".Translate(escaped.Count), escapedColor);
             if (escaped.Count > 0 && Widgets.ButtonInvisible(escapedChip) && escaped[0]?.parent != null)
             {
                 JumpAndSelect(escaped[0].parent);
             }
-            pillX += 136f;
+            pillX += 134f;
 
             if (meltdownMgr != null)
             {
@@ -157,27 +253,27 @@ namespace LCAnomalyCore.UI
                     meltdownMgr.WorksSinceLastWave,
                     meltdownMgr.WorksPerWave).ToString();
                 string milestone = MapComponent_LCQliphothMeltdown.NextMilestonePreviewProvider?.Invoke(map, meltdownMgr.MeltdownLevel);
-                Rect waveRect = new Rect(pillX, pillY, 210f, 18f);
-                DrawKpiChip(waveRect, waveText, new Color(0.95f, 0.80f, 0.34f));
+                Rect waveRect = new Rect(pillX, pillY, 198f, 19f);
+                DrawKpiChip(waveRect, waveText, GoldAccentColor);
                 if (!milestone.NullOrEmpty())
                 {
                     TooltipHandler.TipRegion(waveRect, milestone);
                 }
-                pillX += 216f;
+                pillX += 204f;
             }
 
             int maxBullets = ManagerBulletUtility.GetMaxBulletCharges(map);
             if (maxBullets > 0 && GameComponent_LC.Instance != null)
             {
                 int curBullets = GameComponent_LC.Instance.GetManagerBulletCharges(map);
-                DrawKpiChip(new Rect(pillX, pillY, 128f, 18f),
+                DrawKpiChip(new Rect(pillX, pillY, 122f, 19f),
                     "LC_FacilityTab_KpiBullets".Translate(curBullets, maxBullets),
                     new Color(0.38f, 0.90f, 0.78f));
             }
 
-            Text.Font = GameFont.Small;
-            Rect extractBtn = new Rect(rect.xMax - 294f, rect.y + 10f, 138f, 34f);
-            if (Widgets.ButtonText(extractBtn, "LC_FacilityTab_OpenExtraction".Translate()))
+            Rect extractBtn = new Rect(rect.xMax - 294f, rect.y + 14f, 136f, 32f);
+            DrawLobCorpButton(extractBtn, "LC_FacilityTab_OpenExtraction".Translate(), activeLook: false);
+            if (Widgets.ButtonInvisible(extractBtn))
             {
                 if (!Find.WindowStack.IsOpen<Dialog_LC_ExtractAbnormality>())
                 {
@@ -186,8 +282,9 @@ namespace LCAnomalyCore.UI
                 }
             }
 
-            Rect codexBtn = new Rect(rect.xMax - 148f, rect.y + 10f, 136f, 34f);
-            if (Widgets.ButtonText(codexBtn, "LC_FacilityTab_OpenCodex".Translate()))
+            Rect codexBtn = new Rect(rect.xMax - 150f, rect.y + 14f, 136f, 32f);
+            DrawLobCorpButton(codexBtn, "LC_FacilityTab_OpenCodex".Translate(), activeLook: true);
+            if (Widgets.ButtonInvisible(codexBtn))
             {
                 Find.WindowStack.Add(new Dialog_LC_EntityCodex());
                 RimWorld.SoundDefOf.Click.PlayOneShotOnCamera();
@@ -279,11 +376,8 @@ namespace LCAnomalyCore.UI
                 RoomFilter f = filters[i];
                 Rect btn = new Rect(x, rect.y, 92f, 26f);
                 bool active = roomFilter == f;
-                if (active)
-                {
-                    Widgets.DrawBoxSolid(btn, new Color(0.18f, 0.28f, 0.36f, 0.95f));
-                }
-                if (Widgets.ButtonText(btn, ("LC_FacilityTab_RoomFilter_" + f).Translate(), drawBackground: !active))
+                DrawLobCorpFilterChip(btn, ("LC_FacilityTab_RoomFilter_" + f).Translate(), active);
+                if (Widgets.ButtonInvisible(btn))
                 {
                     roomFilter = f;
                     RimWorld.SoundDefOf.Click.PlayOneShotOnCamera();
@@ -294,15 +388,48 @@ namespace LCAnomalyCore.UI
 
         private void DrawRoomHeaderRow(Rect rect)
         {
+            if (TexSectionBar != null)
+            {
+                GUI.DrawTexture(rect, TexSectionBar, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                Widgets.DrawBoxSolid(rect, new Color(0.11f, 0.13f, 0.17f, 0.94f));
+            }
+
             Text.Font = GameFont.Tiny;
             Text.Anchor = TextAnchor.MiddleLeft;
-            GUI.color = Color.gray;
+            GUI.color = GoldAccentColor;
             Widgets.Label(new Rect(rect.x + 8f, rect.y, 260f, rect.height), "LC_FacilityTab_ColEntity".Translate());
             Widgets.Label(new Rect(rect.x + 275f, rect.y, 70f, rect.height), "LC_FacilityTab_ColQliphoth".Translate());
             Widgets.Label(new Rect(rect.x + 350f, rect.y, 175f, rect.height), "LC_FacilityTab_ColStatus".Translate());
             Widgets.Label(new Rect(rect.x + 530f, rect.y, 70f, rect.height), "LC_FacilityTab_ColPeBox".Translate());
             Widgets.Label(new Rect(rect.x + 605f, rect.y, 165f, rect.height), "LC_FacilityTab_ColWorkAssign".Translate());
             Widgets.Label(new Rect(rect.x + 775f, rect.y, rect.width - 775f, rect.height), "LC_FacilityTab_ColActions".Translate());
+            GUI.color = Color.white;
+        }
+
+        private static void DrawLobCorpFilterChip(Rect rect, string label, bool active)
+        {
+            bool hovered = Mouse.IsOver(rect);
+            Texture2D tex = active ? TexTabActive : TexTabNormal;
+            if (tex != null)
+            {
+                GUI.color = hovered && !active ? new Color(1.08f, 1.06f, 1.0f) : Color.white;
+                GUI.DrawTexture(rect, tex, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                Widgets.DrawBoxSolidWithOutline(
+                    rect,
+                    active ? new Color(0.24f, 0.12f, 0.12f, 0.95f) : new Color(0.09f, 0.11f, 0.14f, 0.92f),
+                    active ? GoldAccentColor : BorderSubtleColor);
+            }
+
+            Text.Font = GameFont.Tiny;
+            Text.Anchor = TextAnchor.MiddleCenter;
+            GUI.color = active ? GoldAccentColor : Color.white;
+            Widgets.LabelFit(rect.ContractedBy(3f, 0f), label);
             GUI.color = Color.white;
         }
 
@@ -425,10 +552,18 @@ namespace LCAnomalyCore.UI
             DrawEmployeeFilters(new Rect(rect.x, y, rect.width, 28f));
             y += 34f;
 
-            Rect headerRect = new Rect(rect.x, y, rect.width - 16f, 22f);
+            Rect headerRect = new Rect(rect.x, y, rect.width - 16f, 24f);
+            if (TexSectionBar != null)
+            {
+                GUI.DrawTexture(headerRect, TexSectionBar, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                Widgets.DrawBoxSolid(headerRect, new Color(0.11f, 0.13f, 0.17f, 0.94f));
+            }
             Text.Font = GameFont.Tiny;
             Text.Anchor = TextAnchor.MiddleLeft;
-            GUI.color = Color.gray;
+            GUI.color = GoldAccentColor;
             Widgets.Label(new Rect(headerRect.x + 8f, headerRect.y, 175f, headerRect.height), "LC_FacilityTab_ColEmployee".Translate());
             Widgets.Label(new Rect(headerRect.x + 188f, headerRect.y, 130f, headerRect.height), "LC_FacilityTab_ColDepartment".Translate());
             Widgets.Label(new Rect(headerRect.x + 322f, headerRect.y, 245f, headerRect.height), "LC_FacilityTab_ColVirtues".Translate());
@@ -436,7 +571,7 @@ namespace LCAnomalyCore.UI
             Widgets.Label(new Rect(headerRect.x + 668f, headerRect.y, 210f, headerRect.height), "LC_FacilityTab_ColEgo".Translate());
             Widgets.Label(new Rect(headerRect.x + 882f, headerRect.y, headerRect.width - 882f, headerRect.height), "LC_FacilityTab_ColActions".Translate());
             GUI.color = Color.white;
-            y += 24f;
+            y += 26f;
 
             List<Pawn> colonists = (map.mapPawns?.FreeColonistsSpawned ?? new List<Pawn>())
                 .Where(p => MatchesEmployeeFilter(p))
@@ -477,11 +612,8 @@ namespace LCAnomalyCore.UI
                 EmployeeFilter f = filters[i];
                 Rect btn = new Rect(x, rect.y, 108f, 26f);
                 bool active = employeeFilter == f;
-                if (active)
-                {
-                    Widgets.DrawBoxSolid(btn, new Color(0.18f, 0.28f, 0.36f, 0.95f));
-                }
-                if (Widgets.ButtonText(btn, ("LC_FacilityTab_EmpFilter_" + f).Translate(), drawBackground: !active))
+                DrawLobCorpFilterChip(btn, ("LC_FacilityTab_EmpFilter_" + f).Translate(), active);
+                if (Widgets.ButtonInvisible(btn))
                 {
                     employeeFilter = f;
                     RimWorld.SoundDefOf.Click.PlayOneShotOnCamera();

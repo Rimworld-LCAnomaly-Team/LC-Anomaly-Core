@@ -211,6 +211,63 @@ namespace LCAnomalyCore.UI
             return firstVisible;
         }
 
+        /// <summary>在指定地图中查找与图鉴条目对应的收容室终端或已生成实体，用于“定位实体”一键跳转。</summary>
+        public static Thing FindMapTargetForEntry(AbnormalityCodexEntryDef entry, Map map)
+        {
+            if (entry == null || map == null)
+            {
+                return null;
+            }
+
+            var targetDefs = new HashSet<ThingDef>();
+            if (entry.PrimaryEntityDef != null)
+            {
+                targetDefs.Add(entry.PrimaryEntityDef);
+            }
+            if (entry.linkedThings != null)
+            {
+                for (int i = 0; i < entry.linkedThings.Count; i++)
+                {
+                    if (entry.linkedThings[i] != null)
+                    {
+                        targetDefs.Add(entry.linkedThings[i]);
+                    }
+                }
+            }
+            if (targetDefs.Count == 0)
+            {
+                return null;
+            }
+
+            IEnumerable<Buildings.Building_AbnormalityContainmentTerminal> terminals =
+                map.listerBuildings?.AllBuildingsColonistOfClass<Buildings.Building_AbnormalityContainmentTerminal>();
+            if (terminals != null)
+            {
+                foreach (Buildings.Building_AbnormalityContainmentTerminal t in terminals)
+                {
+                    if (t != null && t.Spawned && !t.Destroyed && t.HeldPawn != null && targetDefs.Contains(t.HeldPawn.def))
+                    {
+                        return t;
+                    }
+                }
+            }
+
+            IReadOnlyList<Pawn> allPawns = map.mapPawns?.AllPawnsSpawned;
+            if (allPawns != null)
+            {
+                for (int i = 0; i < allPawns.Count; i++)
+                {
+                    Pawn p = allPawns[i];
+                    if (p != null && !p.Dead && !p.Destroyed && targetDefs.Contains(p.def))
+                    {
+                        return p;
+                    }
+                }
+            }
+
+            return null;
+        }
+
         private int CountEntriesInTab(CodexEntryKind kind, out int discoveredCount)
         {
             discoveredCount = 0;
@@ -726,6 +783,19 @@ namespace LCAnomalyCore.UI
 
             bool showRiskGrade = hasBasic || kind == CodexEntryKind.Ordeal;
             DrawRiskPill(new Rect(cardRect.xMax - 92f, cardRect.y + 9f, 80f, 20f), selectedEntry.category?.defName, showRiskGrade ? selectedEntry.category?.LabelCap.ToString() : "???");
+
+            Thing mapTarget = FindMapTargetForEntry(selectedEntry, Find.CurrentMap);
+            if (mapTarget != null)
+            {
+                Rect locateRect = new Rect(cardRect.xMax - 102f, cardRect.y + 34f, 90f, 22f);
+                DrawStyledLobCorpButton(locateRect, "LC_Codex_LocateOnMap".Translate(), activeLook: false);
+                if (Widgets.ButtonInvisible(locateRect))
+                {
+                    CameraJumper.TryJumpAndSelect(mapTarget);
+                    Close();
+                }
+                textW -= 96f;
+            }
 
             string title = hasBasic ? selectedEntry.LabelCap.ToString() : "LC_Codex_MaskedTitle".Translate(code).ToString();
             using (new TextBlock(GameFont.Medium, Color.white))

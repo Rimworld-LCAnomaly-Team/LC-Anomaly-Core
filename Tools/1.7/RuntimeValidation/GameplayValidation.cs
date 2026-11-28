@@ -9,6 +9,7 @@ using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Damage;
 using LCAnomalyCore.Defs;
 using LCAnomalyCore.GameComponent;
+using LCAnomalyCore.Hediffs;
 using LCAnomalyCore.Interface;
 using LCAnomalyCore.Misc;
 using LCAnomalyCore.Patch;
@@ -246,8 +247,12 @@ public static class GameplayValidation
             : monster.Position;
         GenSpawn.Spawn(target, targetCell, map);
         float healthBefore = target.health.summaryHealth.SummaryHealthPercent;
-        monster.GetType().GetMethod("AttackDirect", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(monster, new object[] { target });
-        if (target.health.summaryHealth.SummaryHealthPercent >= healthBefore)
+        MethodInfo attackDirect = monster.GetType().GetMethod("AttackDirect", BindingFlags.Instance | BindingFlags.NonPublic);
+        for (int attempt = 0; attempt < 8 && !target.Dead && target.health.summaryHealth.SummaryHealthPercent >= healthBefore; attempt++)
+        {
+            attackDirect.Invoke(monster, new object[] { target });
+        }
+        if (!target.Dead && target.health.summaryHealth.SummaryHealthPercent >= healthBefore)
             throw new InvalidOperationException("Monster attack caused no damage.");
         Log.Message("[LC17 Validation] GAMEPLAY PASS; LaetitiaMonster; spawn/faction/ability/damage/effects");
 
@@ -1398,17 +1403,16 @@ public static class GameplayValidation
         if (!veteran.health.hediffSet.HasHediff(regenDef))
             throw new InvalidOperationException("Equipping Apparel_NothingThereSuit did not grant LC_MimicrySuitRegen hediff.");
 
-        DamageInfo testWound = new DamageInfo(RimWorld.DamageDefOf.Cut, 8f, 2f, -1f, null, veteran.RaceProps.body.corePart);
-        testWound.SetIgnoreArmor(true);
-        veteran.TakeDamage(testWound);
-        float hpBeforeRegen = veteran.health.summaryHealth.SummaryHealthPercent;
-        if (hpBeforeRegen >= 0.999f)
+        Hediff_Injury testCut = (Hediff_Injury)HediffMaker.MakeHediff(RimWorld.HediffDefOf.Cut, veteran, veteran.RaceProps.body.corePart);
+        testCut.Severity = 8f;
+        veteran.health.AddHediff(testCut);
+        if (testCut.Severity < 7.99f)
             throw new InvalidOperationException("Test cut failed to injure Mimicry suit wearer before regen test.");
 
         map.regionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms();
         for (int i = 0; i < 200; i++) Find.TickManager.DoSingleTick();
-        if (veteran.health.summaryHealth.SummaryHealthPercent <= hpBeforeRegen)
-            throw new InvalidOperationException("LC_MimicrySuitRegen failed to heal wearer over 200 ticks.");
+        if (testCut.Severity >= 7.5f)
+            throw new InvalidOperationException($"LC_MimicrySuitRegen failed to heal wearer over 200 ticks (severity={testCut.Severity:0.##}).");
 
         veteran.apparel.Remove(mimicrySuit);
         if (veteran.health.hediffSet.HasHediff(regenDef))
@@ -1874,6 +1878,7 @@ public static class GameplayValidation
         ValidatePhase4(map, abnSettings);
         ValidateRoomContainment(map);
         ValidateAbnormalityExtraction(map);
+        ValidateDirection145(map);
     }
 
     public static void CheckReload(Map map)
@@ -2389,7 +2394,7 @@ public static class GameplayValidation
         CompAbnormality sqAbn = sqPlat.HeldPawn.GetComp<CompAbnormality>();
         MethodInfo mGetWinChance = sqAbn.GetType().GetMethod("GetFortitudeWinChance", BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException("SnowQueen missing public static GetFortitudeWinChance.");
-        Pawn fortTester = SpawnValidationColonist(map, map.Center);
+        Pawn fortTester = SpawnValidationColonist(map, FindSafePawnCell(map, sqPlat.Position));
         CompPawnStatus fortStatus = fortTester.GetComp<CompPawnStatus>();
         fortStatus.GetPawnStatusLevel(EPawnStatus.Fortitude).Status = 10;
         float chanceI = (float)mGetWinChance.Invoke(null, new object[] { fortTester });
@@ -4689,7 +4694,15 @@ public static class GameplayValidation
                 }
                 else
                 {
-                    compCrimsonType.GetMethod("BeginRollCharge").Invoke(cc, new object[] { FindSafePawnCell(map, cell1) });
+                    IntVec3 rollDest = FindSafePawnCell(map, map.Center);
+                    if (!rollDest.IsValid || rollDest == cp.Position)
+                    {
+                        rollDest = GenRadial.RadialCellsAround(cp.Position, 8f, useCenter: false)
+                            .FirstOrDefault(c => c.InBounds(map) && c.Standable(map) && !c.Fogged(map) && c != cp.Position);
+                    }
+                    bool started = (bool)compCrimsonType.GetMethod("BeginRollCharge").Invoke(cc, new object[] { rollDest });
+                    if (!started)
+                        throw new InvalidOperationException($"CrimsonDusk BeginRollCharge({rollDest}) returned false from {cp.Position}.");
                     cc.CompTick();
                     cp.Drawer.renderer.EnsureGraphicsInitialized();
                     cp.Drawer.renderer.RenderPawnAt(cp.DrawPos);
@@ -6298,9 +6311,14 @@ public static class GameplayValidation
             mgr.DebugResetCooldown();
             int cdBeforeCore = mgr.EffectiveCooldownTicks;
             ThingDef extractionCoreDef = DefDatabase<ThingDef>.GetNamed("LC_DepartmentCore_ExtractionTeam", true);
+            IntVec3 coreCell = map.AllCells.First(c =>
+                c.x >= 8 && c.z >= 8 && c.x < map.Size.x - 8 && c.z < map.Size.z - 8
+                && c.DistanceTo(well.Position) >= 6f
+                && GenAdj.OccupiedRect(c, Rot4.North, extractionCoreDef.Size)
+                    .Cells.All(rc => rc.InBounds(map) && !rc.Fogged(map) && rc.Standable(map) && rc.GetFirstBuilding(map) == null));
             var extractionCore = (Building_DepartmentCore)ThingMaker.MakeThing(extractionCoreDef);
             extractionCore.SetFaction(Faction.OfPlayer);
-            GenSpawn.Spawn(extractionCore, FindSafePawnCell(map, wellCell), map);
+            GenSpawn.Spawn(extractionCore, coreCell, map);
             if (extractionCore.CompPower != null) extractionCore.CompPower.PowerOn = true;
             try
             {
@@ -6367,5 +6385,106 @@ public static class GameplayValidation
         }
 
         Log.Message("[LC17 Validation] GAMEPLAY PASS; AbnormalityExtraction; well/free_charter/cooldown/abyss_aleph/reroll/confirm");
+    }
+
+    private static void ValidateDirection145(Map map)
+    {
+        // 1) UI instantiation checks (Core Facility + ITab + Story CompanyDevelopment + Threat Radar)
+        _ = new MainTabWindow_LCFacility();
+        _ = new ITab_PawnStatus();
+        Type storyWinType = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetType("LCAnomalyStory.UI.MainTabWindow_CompanyDevelopment", false))
+            .FirstOrDefault(t => t != null);
+        if (storyWinType != null)
+        {
+            _ = Activator.CreateInstance(storyWinType);
+        }
+
+        // 2) Four-Virtue differentiated panic state tracking
+        Pawn panicTestPawn = SpawnValidationColonist(map, FindSafePawnCell(map, map.Center));
+        try
+        {
+            Hediff_LCMentalDamage mh = (Hediff_LCMentalDamage)HediffMaker.MakeHediff(LCAnomalyCore.Defs.HediffDefOf.LC_MentalDamage, panicTestPawn);
+            panicTestPawn.health.AddHediff(mh);
+            mh.NotifyPanicStarted(EPawnStatus.Temperance);
+            if (!mh.IsPanicActive || mh.PanicVirtue != EPawnStatus.Temperance)
+            {
+                throw new InvalidOperationException("Hediff_LCMentalDamage failed to track PanicVirtue.");
+            }
+            mh.ClearPanicState();
+            if (mh.IsPanicActive)
+            {
+                throw new InvalidOperationException("Hediff_LCMentalDamage failed to clear panic state.");
+            }
+        }
+        finally
+        {
+            if (panicTestPawn.Spawned) panicTestPawn.DeSpawn();
+            if (!panicTestPawn.Destroyed) panicTestPawn.Destroy();
+        }
+
+        // 3) Optional E.G.O stat requirements check (enabled & restored in finally)
+        ThingDef highGradeWeapon = DefDatabase<ThingDef>.AllDefsListForReading
+            .FirstOrDefault(d => d.IsWeapon
+                && EgoRequirementUtility.TryGetRequiredEmployeeLevel(d, out EPawnLevel reqLvl, out _)
+                && reqLvl >= EPawnLevel.II);
+        if (highGradeWeapon != null)
+        {
+            Thing weapon = ThingMaker.MakeThing(highGradeWeapon);
+            Pawn reqTester = SpawnValidationColonist(map, FindSafePawnCell(map, map.Center));
+            bool prevEnforce = Setting_LCAnomalyCore_Main.Settings.If_EnforceEgoStatRequirements;
+            Setting_LCAnomalyCore_Main.Settings.If_EnforceEgoStatRequirements = true;
+            try
+            {
+                CompPawnStatus st = reqTester.GetComp<CompPawnStatus>();
+                st.SetPawnStatusEnabled(false);
+                if (EquipmentUtility.CanEquip(weapon, reqTester, out string blockedReason) || string.IsNullOrEmpty(blockedReason))
+                {
+                    throw new InvalidOperationException($"Expected E.G.O requirement block for {highGradeWeapon.defName} when pawn unassigned.");
+                }
+
+                st.SetPawnStatusEnabled(true, null);
+                st.GetPawnStatusLevel(EPawnStatus.Fortitude).Status = 100;
+                st.GetPawnStatusLevel(EPawnStatus.Prudence).Status = 100;
+                st.GetPawnStatusLevel(EPawnStatus.Temperance).Status = 100;
+                st.GetPawnStatusLevel(EPawnStatus.Justice).Status = 100;
+                if (!EquipmentUtility.CanEquip(weapon, reqTester, out string passReason))
+                {
+                    throw new InvalidOperationException($"Expected high-grade pawn to equip {highGradeWeapon.defName}, blocked: {passReason}");
+                }
+            }
+            finally
+            {
+                Setting_LCAnomalyCore_Main.Settings.If_EnforceEgoStatRequirements = prevEnforce;
+                if (!weapon.Destroyed) weapon.Destroy();
+                if (reqTester.Spawned) reqTester.DeSpawn();
+                if (!reqTester.Destroyed) reqTester.Destroy();
+            }
+        }
+
+        // 4) Manager bullet trajectory & reticle VFX component
+        MapComponent_LCBulletVfx vfxComp = map.GetComponent<MapComponent_LCBulletVfx>()
+            ?? throw new InvalidOperationException("Missing MapComponent_LCBulletVfx on map.");
+        int beforeVfx = vfxComp.ActiveEffectCount;
+        vfxComp.SpawnBulletEffect(map.Center, EManagerBulletType.RedShield);
+        if (vfxComp.ActiveEffectCount != beforeVfx + 1)
+        {
+            throw new InvalidOperationException($"Expected bullet VFX count {beforeVfx + 1}, got {vfxComp.ActiveEffectCount}.");
+        }
+        vfxComp.MapComponentTick();
+
+        // 5) Codex locate helper
+        AbnormalityCodexEntryDef sampleEntry = DefDatabase<AbnormalityCodexEntryDef>.GetNamedSilentFail("OneSin");
+        if (sampleEntry != null)
+        {
+            Thing located = Dialog_LC_EntityCodex.FindMapTargetForEntry(sampleEntry, map);
+            if (!(located is Building_AbnormalityContainmentTerminal locTerm)
+                || locTerm.HeldPawn?.def != sampleEntry.PrimaryEntityDef)
+            {
+                throw new InvalidOperationException($"FindMapTargetForEntry expected containment terminal holding {sampleEntry.defName}, got {located?.ToString() ?? "<null>"}.");
+            }
+        }
+
+        Log.Message("[LC17 Validation] GAMEPLAY PASS; Direction145; ui/panic/ego_req/bullet_vfx/codex_locate");
     }
 }

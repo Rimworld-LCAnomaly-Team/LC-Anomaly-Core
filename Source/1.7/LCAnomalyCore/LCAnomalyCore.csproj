@@ -82,6 +82,7 @@
     <Compile Include="Defs\ThoughtDefOf.cs" />
     <Compile Include="Defs\WorkTypeDefOf.cs" />
     <Compile Include="GameComponent\GameComponent_LC.cs" />
+    <Compile Include="GameComponent\MapComponent_LCBulletVfx.cs" />
     <Compile Include="GameComponent\MapComponent_LCQliphothMeltdown.cs" />
     <Compile Include="GameComponent\MapComponent_LCExtraction.cs" />
     <Compile Include="Hediffs\HediffComp_BulletShield.cs" />
@@ -112,6 +113,7 @@
     <Compile Include="Patch\Patch_RoomContainment.cs" />
     <Compile Include="Patch\Patch_EgoWeaponAnimation.cs" />
     <Compile Include="Patch\Patch_EgoWeaponAutoCast.cs" />
+    <Compile Include="Patch\Patch_EgoStatRequirements.cs" />
     <Compile Include="Patch\Patch_FourColorHitRules.cs" />
     <Compile Include="Patch\Patch_LCEntityUnifiedHealth.cs" />
     <Compile Include="Patch\Patch_SpecialDisplayStats_FourColor.cs" />
@@ -153,6 +155,7 @@
     <Compile Include="Util\Curves.cs" />
     <Compile Include="Util\DamageUtils.cs" />
     <Compile Include="Util\DepartmentCoreUtility.cs" />
+    <Compile Include="Util\EgoRequirementUtility.cs" />
     <Compile Include="Util\ExpansionActive.cs" />
     <Compile Include="Util\ExtractUtil.cs" />
     <Compile Include="Util\FileUtil.cs" />

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Damage;
 using LCAnomalyCore.GameComponent;
 using LCAnomalyCore.ModExtensions;
@@ -380,12 +381,20 @@ namespace LCAnomalyCore.Util
             if (td.IsApparel && FourColorOverrides.TryGetApparelProfile(td, out FourColorOverrides.ResolvedApparelProfile ap))
             {
                 sb.AppendLine("LC_Stat_RiskLevel".Translate(ap.riskLevel.ToString()));
+                if (EgoRequirementUtility.TryGetRequiredEmployeeLevel(td, out EPawnLevel reqLvl, out _))
+                {
+                    sb.AppendLine("LC_Stat_EgoRequiredGrade".Translate(reqLvl.ToString()));
+                }
                 sb.AppendLine("LC_Stat_RiskLevelSuppressedNote".Translate());
                 sb.AppendLine("LC_Stat_ProfileSource".Translate(FourColorDisplayHelper.FormatSource(ap.source)));
             }
             else if (td.IsWeapon && FourColorOverrides.TryGetWeaponProfile(td, out FourColorOverrides.ResolvedWeaponProfile wp))
             {
                 sb.AppendLine("LC_Stat_RiskLevel".Translate(wp.riskLevel.ToString()));
+                if (EgoRequirementUtility.TryGetRequiredEmployeeLevel(td, out EPawnLevel reqLvl, out _))
+                {
+                    sb.AppendLine("LC_Stat_EgoRequiredGrade".Translate(reqLvl.ToString()));
+                }
                 sb.AppendLine("LC_Stat_RiskLevelSuppressedNote".Translate());
                 sb.AppendLine("LC_Stat_ProfileSource".Translate(FourColorDisplayHelper.FormatSource(wp.source)));
             }

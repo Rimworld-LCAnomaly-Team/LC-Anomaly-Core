@@ -10,5 +10,11 @@
   <LC_ITab_PawnStatus_Justice>正义</LC_ITab_PawnStatus_Justice>
 
   <LC_ITab_PawnStatus_NonTriggered>属性未激活</LC_ITab_PawnStatus_NonTriggered>
+  <LC_ITab_PawnStatus_DepartmentLine>所属部门：{0}</LC_ITab_PawnStatus_DepartmentLine>
+  <LC_ITab_PawnStatus_ResistHeader>四色防御承伤倍率</LC_ITab_PawnStatus_ResistHeader>
+  <LC_ITab_PawnStatus_EgoLoadoutHeader>当前 E.G.O 配装</LC_ITab_PawnStatus_EgoLoadoutHeader>
+  <LC_ITab_PawnStatus_WeaponLabel>E.G.O 武器</LC_ITab_PawnStatus_WeaponLabel>
+  <LC_ITab_PawnStatus_SuitLabel>E.G.O 护甲</LC_ITab_PawnStatus_SuitLabel>
+  <LC_ITab_PawnStatus_GiftsCount>已佩戴 E.G.O 饰品：{0} 件</LC_ITab_PawnStatus_GiftsCount>
 
 </LanguageData>

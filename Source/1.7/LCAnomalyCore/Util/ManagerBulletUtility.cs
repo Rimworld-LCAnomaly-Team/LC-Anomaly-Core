@@ -277,6 +277,7 @@ namespace LCAnomalyCore.Util
 
             DefDatabase<SoundDef>.GetNamedSilentFail("LC_Sound_BulletFire")?.PlayOneShotOnCamera(map);
             FleckMaker.ThrowLightningGlow(targetCell.ToVector3Shifted(), map, 1.4f);
+            map.GetComponent<MapComponent_LCBulletVfx>()?.SpawnBulletEffect(targetCell, bulletType);
 
             switch (bulletType)
             {
@@ -334,16 +335,21 @@ namespace LCAnomalyCore.Util
             foreach (Pawn pawn in FriendlyPawnsInRadius(map, center, StandardBulletRadius))
             {
                 Hediff mental = pawn.health?.hediffSet?.GetFirstHediffOfDef(Defs.HediffDefOf.LC_MentalDamage);
+                Hediff_LCMentalDamage lcMental = mental as Hediff_LCMentalDamage;
+                bool wasLcPanic = lcMental != null && lcMental.IsPanicActive;
                 if (mental != null)
                 {
                     mental.Severity -= SpBulletMentalHeal;
                     if (mental.Severity <= 0.001f)
                     {
+                        lcMental?.ClearPanicState();
                         pawn.health.RemoveHediff(mental);
                     }
                 }
 
-                if (pawn.InMentalState && pawn.MentalStateDef != null && !pawn.MentalStateDef.IsAggro)
+                bool spRecovered = lcMental == null || lcMental.Severity <= 0.001f;
+                if (pawn.InMentalState && pawn.MentalStateDef != null
+                    && (!pawn.MentalStateDef.IsAggro || (wasLcPanic && spRecovered)))
                 {
                     pawn.MentalState?.RecoverFromState();
                 }

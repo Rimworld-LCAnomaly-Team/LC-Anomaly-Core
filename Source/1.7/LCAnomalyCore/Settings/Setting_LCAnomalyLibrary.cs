@@ -25,6 +25,8 @@ namespace LCAnomalyCore.Settings
         public bool If_AutoInferUnlistedApparel = true;
         public bool If_EnableQualityScaling = true;
         public bool If_ApplyQualityScalingToEGO = false;
+        public bool If_EnforceEgoStatRequirements = false;
+        public bool If_MaskLockedCodexWorkPreview = false;
         public float FourColorGlobalDamageScale = 1.0f;
 
         public List<FourColorApparelOverride> apparelOverrides = new List<FourColorApparelOverride>();
@@ -212,6 +214,8 @@ namespace LCAnomalyCore.Settings
             Scribe_Values.Look(ref If_AutoInferUnlistedApparel, "If_AutoInferUnlistedApparel", true);
             Scribe_Values.Look(ref If_EnableQualityScaling, "If_EnableQualityScaling", true);
             Scribe_Values.Look(ref If_ApplyQualityScalingToEGO, "If_ApplyQualityScalingToEGO", false);
+            Scribe_Values.Look(ref If_EnforceEgoStatRequirements, "If_EnforceEgoStatRequirements", false);
+            Scribe_Values.Look(ref If_MaskLockedCodexWorkPreview, "If_MaskLockedCodexWorkPreview", false);
             Scribe_Values.Look(ref FourColorGlobalDamageScale, "FourColorGlobalDamageScale", 1.0f);
 
             Scribe_Collections.Look(ref apparelOverrides, "apparelOverrides", LookMode.Deep);
@@ -326,6 +330,8 @@ namespace LCAnomalyCore.Settings
             If_AutoInferUnlistedApparel = true;
             If_EnableQualityScaling = true;
             If_ApplyQualityScalingToEGO = false;
+            If_EnforceEgoStatRequirements = false;
+            If_MaskLockedCodexWorkPreview = false;
             FourColorGlobalDamageScale = 1.0f;
 
             FourColorOverrides.RebuildCache();

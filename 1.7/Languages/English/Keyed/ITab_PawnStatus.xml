@@ -10,5 +10,11 @@
   <LC_ITab_PawnStatus_Justice>Justice</LC_ITab_PawnStatus_Justice>
 
   <LC_ITab_PawnStatus_NonTriggered>Status inactivated</LC_ITab_PawnStatus_NonTriggered>
+  <LC_ITab_PawnStatus_DepartmentLine>Department: {0}</LC_ITab_PawnStatus_DepartmentLine>
+  <LC_ITab_PawnStatus_ResistHeader>Four-Color Defense Multipliers</LC_ITab_PawnStatus_ResistHeader>
+  <LC_ITab_PawnStatus_EgoLoadoutHeader>Equipped E.G.O Loadout</LC_ITab_PawnStatus_EgoLoadoutHeader>
+  <LC_ITab_PawnStatus_WeaponLabel>Weapon</LC_ITab_PawnStatus_WeaponLabel>
+  <LC_ITab_PawnStatus_SuitLabel>Suit</LC_ITab_PawnStatus_SuitLabel>
+  <LC_ITab_PawnStatus_GiftsCount>E.G.O Gifts Equipped: {0}</LC_ITab_PawnStatus_GiftsCount>
 
 </LanguageData>

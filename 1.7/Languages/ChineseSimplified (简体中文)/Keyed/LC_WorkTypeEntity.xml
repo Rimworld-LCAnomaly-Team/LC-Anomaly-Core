@@ -29,5 +29,7 @@
   <LC_WorkPreview_NotStudiableNow>当前无法直接开始工作</LC_WorkPreview_NotStudiableNow>
   <LC_WorkPreview_DispatchBtn>立即派遣 {0}</LC_WorkPreview_DispatchBtn>
   <LC_WorkPreview_DispatchDisabled>当前不可直接派遣</LC_WorkPreview_DispatchDisabled>
+  <LC_WorkPreview_LockedIntel>??? · 需在图鉴解锁工作偏好</LC_WorkPreview_LockedIntel>
+  <LC_WorkPreview_OpenCodexBtn>图鉴</LC_WorkPreview_OpenCodexBtn>
 
 </LanguageData>

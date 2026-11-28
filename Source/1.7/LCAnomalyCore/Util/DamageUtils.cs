@@ -330,8 +330,12 @@ namespace LCAnomalyCore.Util
             if (suppressingPanic)
             {
                 mentalDamage.Severity -= severityDelta;
-                if (mentalDamage.Severity <= 0.0001f && pawn.MentalState != null)
-                    pawn.MentalState.RecoverFromState();
+                if (mentalDamage.Severity <= 0.0001f)
+                {
+                    mentalDamage.ClearPanicState();
+                    if (pawn.MentalState != null)
+                        pawn.MentalState.RecoverFromState();
+                }
             }
             else
             {
@@ -374,6 +378,7 @@ namespace LCAnomalyCore.Util
                 return;
 
             MentalStateDef state = MentalStateDefOf.PanicFlee;
+            EPawnStatus highestVirtue = EPawnStatus.Justice;
             CompPawnStatus status = pawn.TryGetComp<CompPawnStatus>();
             if (status != null && status.Enabled)
             {
@@ -381,8 +386,8 @@ namespace LCAnomalyCore.Util
                     .Cast<EPawnStatus>()
                     .ToDictionary(x => x, x => status.GetPawnStatusLevel(x).Status);
                 int maximum = values.Max(x => x.Value);
-                EPawnStatus highest = values.Where(x => x.Value == maximum).Select(x => x.Key).RandomElement();
-                switch (highest)
+                highestVirtue = values.Where(x => x.Value == maximum).Select(x => x.Key).RandomElement();
+                switch (highestVirtue)
                 {
                     case EPawnStatus.Fortitude: state = MentalStateDefOf.Berserk; break;
                     case EPawnStatus.Prudence: state = MentalStateDefOf.Wander_Sad; break;
@@ -402,9 +407,13 @@ namespace LCAnomalyCore.Util
             if (pawn.Downed && (state.recoverFromDowned || !state.downedCanDo))
                 return;
 
-            pawn.mindState.mentalStateHandler.TryStartMentalState(state,
+            if (pawn.mindState.mentalStateHandler.TryStartMentalState(state,
                 "LC_FourColorPanicReason".Translate(), forced: true, forceWake: true,
-                otherPawn: instigator, causedByDamage: true);
+                otherPawn: instigator, causedByDamage: true))
+            {
+                Hediff_LCMentalDamage mentalHediff = pawn.health?.hediffSet?.GetFirstHediffOfDef(Defs.HediffDefOf.LC_MentalDamage) as Hediff_LCMentalDamage;
+                mentalHediff?.NotifyPanicStarted(highestVirtue);
+            }
         }
 
         private static DamageDef DamageDefFor(FourColorDamageType damageType)

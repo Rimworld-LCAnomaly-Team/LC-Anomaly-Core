@@ -1,11 +1,15 @@
+using System.Collections.Generic;
 using LCAnomalyCore.Comp;
 using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Defs;
 using LCAnomalyCore.ModExtensions;
 using LCAnomalyCore.Patch;
 using LCAnomalyCore.Util;
+using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.Sound;
 
 namespace LCAnomalyCore.UI
 {
@@ -249,6 +253,253 @@ namespace LCAnomalyCore.UI
                 Text.Anchor = oldAnchor;
                 GUI.color = oldColor;
             }
+        }
+
+        private struct OffscreenThreatEntry
+        {
+            public Pawn pawn;
+            public string riskTag;
+            public int riskOrder;
+            public Vector2 clampedPos;
+            public Vector2 dir;
+            public float distSq;
+        }
+
+        private static readonly List<OffscreenThreatEntry> TempOffscreenThreats = new List<OffscreenThreatEntry>();
+        private static readonly List<Rect> TempUsedRadarRects = new List<Rect>();
+
+        /// <summary>
+        /// 在 OnGUI 阶段为屏幕视野外处于活跃状态的出逃异想体或考验威胁绘制边缘雷达指示徽章，支持点击跳转并选中目标。
+        /// </summary>
+        public static void DrawOffscreenThreatRadarOnGUI()
+        {
+            if (Current.ProgramState != ProgramState.Playing
+                || Find.CurrentMap == null
+                || WorldRendererUtility.WorldSelected
+                || Find.CameraDriver == null
+                || Find.Camera == null)
+            {
+                return;
+            }
+
+            Map map = Find.CurrentMap;
+            CellRect viewRect = Find.CameraDriver.CurrentViewRect;
+            IReadOnlyList<Pawn> allPawns = map.mapPawns?.AllPawnsSpawned;
+            if (allPawns == null || allPawns.Count == 0)
+            {
+                return;
+            }
+
+            float screenW = Verse.UI.screenWidth;
+            float screenH = Verse.UI.screenHeight;
+            if (screenW < 320f || screenH < 240f)
+            {
+                return;
+            }
+
+            const float badgeW = 128f;
+            const float badgeH = 26f;
+            float minX = 16f;
+            float maxX = Mathf.Max(minX, screenW - badgeW - 16f);
+            float minY = 84f;
+            float maxY = Mathf.Max(minY, screenH - badgeH - 84f);
+            Vector2 center = new Vector2(screenW * 0.5f, screenH * 0.5f);
+            float uiScale = Mathf.Max(0.1f, Prefs.UIScale);
+
+            TempOffscreenThreats.Clear();
+            for (int i = 0; i < allPawns.Count; i++)
+            {
+                Pawn pawn = allPawns[i];
+                if (!IsRadarTrackedThreat(pawn) || viewRect.Contains(pawn.Position))
+                {
+                    continue;
+                }
+
+                Vector3 sp = Find.Camera.WorldToScreenPoint(pawn.DrawPos);
+                Vector2 guiPt = new Vector2(sp.x / uiScale, screenH - sp.y / uiScale);
+                if (sp.z < 0f)
+                {
+                    guiPt = center - (guiPt - center);
+                }
+
+                Vector2 delta = guiPt - center;
+                if (delta.sqrMagnitude < 1f)
+                {
+                    delta = Vector2.up;
+                }
+
+                Vector2 dir = delta.normalized;
+                float clampedX = Mathf.Clamp(guiPt.x - badgeW * 0.5f, minX, maxX);
+                float clampedY = Mathf.Clamp(guiPt.y - badgeH * 0.5f, minY, maxY);
+
+                // Push strictly onto screen perimeter if point projected near interior due to aspect clamp
+                if (clampedX > minX + 2f && clampedX < maxX - 2f && clampedY > minY + 2f && clampedY < maxY - 2f)
+                {
+                    if (Mathf.Abs(dir.x) > Mathf.Abs(dir.y))
+                    {
+                        clampedX = dir.x >= 0f ? maxX : minX;
+                    }
+                    else
+                    {
+                        clampedY = dir.y >= 0f ? maxY : minY;
+                    }
+                }
+
+                string riskTag = GetRiskTag(pawn) ?? "TETH";
+                TempOffscreenThreats.Add(new OffscreenThreatEntry
+                {
+                    pawn = pawn,
+                    riskTag = riskTag,
+                    riskOrder = GetRiskOrder(riskTag),
+                    clampedPos = new Vector2(clampedX, clampedY),
+                    dir = dir,
+                    distSq = delta.sqrMagnitude
+                });
+            }
+
+            if (TempOffscreenThreats.Count == 0)
+            {
+                return;
+            }
+
+            TempOffscreenThreats.Sort((a, b) =>
+            {
+                int cmp = b.riskOrder.CompareTo(a.riskOrder);
+                return cmp != 0 ? cmp : a.distSq.CompareTo(b.distSq);
+            });
+
+            TempUsedRadarRects.Clear();
+            int count = Mathf.Min(6, TempOffscreenThreats.Count);
+            float pulse = 0.65f + 0.35f * Mathf.Sin(Time.realtimeSinceStartup * 6.5f);
+
+            GameFont oldFont = Text.Font;
+            TextAnchor oldAnchor = Text.Anchor;
+            Color oldColor = GUI.color;
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    OffscreenThreatEntry entry = TempOffscreenThreats[i];
+                    Rect badgeRect = new Rect(entry.clampedPos.x, entry.clampedPos.y, badgeW, badgeH);
+
+                    // De-overlap stacked edge indicators cleanly
+                    for (int tries = 0; tries < 6; tries++)
+                    {
+                        bool overlaps = false;
+                        for (int u = 0; u < TempUsedRadarRects.Count; u++)
+                        {
+                            if (TempUsedRadarRects[u].Overlaps(badgeRect))
+                            {
+                                overlaps = true;
+                                break;
+                            }
+                        }
+                        if (!overlaps)
+                        {
+                            break;
+                        }
+
+                        if (badgeRect.y + badgeH + 4f <= maxY)
+                        {
+                            badgeRect.y += badgeH + 4f;
+                        }
+                        else
+                        {
+                            badgeRect.y = Mathf.Max(minY, badgeRect.y - badgeH - 4f);
+                        }
+                    }
+
+                    TempUsedRadarRects.Add(badgeRect);
+
+                    Color riskColor = GetRiskColor(entry.riskTag);
+                    bool hovered = Mouse.IsOver(badgeRect);
+                    Color borderColor = hovered ? new Color(0.95f, 0.84f, 0.44f, 1f) : new Color(riskColor.r, riskColor.g, riskColor.b, pulse);
+
+                    Widgets.DrawBoxSolidWithOutline(badgeRect, new Color(0.06f, 0.07f, 0.09f, 0.92f), borderColor);
+                    Widgets.DrawBoxSolid(new Rect(badgeRect.x + 1f, badgeRect.y + 2f, 4f, badgeRect.height - 4f), riskColor);
+
+                    string arrow = GetDirectionGlyph(entry.dir);
+                    Text.Font = GameFont.Tiny;
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    GUI.color = riskColor;
+                    Widgets.Label(new Rect(badgeRect.x + 6f, badgeRect.y, 16f, badgeRect.height), arrow);
+
+                    Text.Anchor = TextAnchor.MiddleLeft;
+                    GUI.color = Color.white;
+                    Widgets.LabelEllipses(new Rect(badgeRect.x + 22f, badgeRect.y, badgeRect.width - 58f, badgeRect.height), entry.pawn.LabelShortCap);
+
+                    Rect riskBadge = new Rect(badgeRect.xMax - 36f, badgeRect.y + 4f, 32f, badgeRect.height - 8f);
+                    Widgets.DrawBoxSolid(riskBadge, new Color(riskColor.r * 0.25f, riskColor.g * 0.25f, riskColor.b * 0.25f, 0.95f));
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    GUI.color = riskColor;
+                    Widgets.LabelFit(riskBadge, entry.riskTag);
+
+                    if (hovered)
+                    {
+                        TooltipHandler.TipRegion(badgeRect, "LC_OffscreenRadar_ClickToJump".Translate(entry.pawn.LabelCap, entry.riskTag));
+                    }
+
+                    if (Widgets.ButtonInvisible(badgeRect))
+                    {
+                        CameraJumper.TryJumpAndSelect(entry.pawn);
+                        RimWorld.SoundDefOf.Click.PlayOneShotOnCamera();
+                    }
+                }
+            }
+            finally
+            {
+                Text.Font = oldFont;
+                Text.Anchor = oldAnchor;
+                GUI.color = oldColor;
+            }
+        }
+
+        private static bool IsRadarTrackedThreat(Pawn pawn)
+        {
+            if (pawn == null || !pawn.Spawned || pawn.Dead || pawn.Downed)
+            {
+                return false;
+            }
+
+            CompAbnormality comp = pawn.TryGetComp<CompAbnormality>();
+            if (comp != null && comp.Escaped)
+            {
+                return true;
+            }
+
+            return pawn.kindDef?.defName != null
+                && pawn.kindDef.defName.StartsWith("LCOrdeal_")
+                && pawn.HostileTo(Faction.OfPlayer);
+        }
+
+        private static int GetRiskOrder(string riskTag)
+        {
+            switch (riskTag)
+            {
+                case "ALEPH": return 5;
+                case "WAW": return 4;
+                case "HE": return 3;
+                case "TETH": return 2;
+                case "ZAYIN": return 1;
+                default: return 0;
+            }
+        }
+
+        private static string GetDirectionGlyph(Vector2 dir)
+        {
+            if (Mathf.Abs(dir.x) > Mathf.Abs(dir.y) * 1.4f)
+            {
+                return dir.x >= 0f ? "►" : "◄";
+            }
+            if (Mathf.Abs(dir.y) > Mathf.Abs(dir.x) * 1.4f)
+            {
+                return dir.y >= 0f ? "▼" : "▲";
+            }
+            if (dir.x >= 0f)
+            {
+                return dir.y >= 0f ? "◢" : "◥";
+            }
+            return dir.y >= 0f ? "◣" : "◤";
         }
     }
 }

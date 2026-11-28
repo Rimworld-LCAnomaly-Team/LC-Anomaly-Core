@@ -53,4 +53,5 @@
   <LC_FacilityTab_BtnDept>Dept</LC_FacilityTab_BtnDept>
   <LC_FacilityTab_OpenExtraction>Extract Entity</LC_FacilityTab_OpenExtraction>
   <LC_FacilityTab_NoDepartmentCore>No Department Core built on this map yet.</LC_FacilityTab_NoDepartmentCore>
+  <LC_OffscreenRadar_ClickToJump>[{1}] {0} (Off-screen Threat) — Click to locate</LC_OffscreenRadar_ClickToJump>
 </LanguageData>

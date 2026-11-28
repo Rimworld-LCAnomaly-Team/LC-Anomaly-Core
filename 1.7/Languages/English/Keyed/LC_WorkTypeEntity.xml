@@ -29,5 +29,7 @@
   <LC_WorkPreview_NotStudiableNow>Work temporarily unavailable</LC_WorkPreview_NotStudiableNow>
   <LC_WorkPreview_DispatchBtn>Dispatch {0}</LC_WorkPreview_DispatchBtn>
   <LC_WorkPreview_DispatchDisabled>Cannot Dispatch Now</LC_WorkPreview_DispatchDisabled>
+  <LC_WorkPreview_LockedIntel>??? · Unlock Work Matrix in Codex</LC_WorkPreview_LockedIntel>
+  <LC_WorkPreview_OpenCodexBtn>Codex</LC_WorkPreview_OpenCodexBtn>
 
 </LanguageData>

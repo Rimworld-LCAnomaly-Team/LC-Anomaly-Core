@@ -178,6 +178,16 @@ namespace LCAnomalyCore.Settings
                         labelPct: 1f);
                 }
 
+                listing.CheckboxLabeled(
+                    "LC_Settings_EnforceEgoRequirements".Translate(),
+                    ref Settings.If_EnforceEgoStatRequirements,
+                    "LC_Settings_EnforceEgoRequirementsDesc".Translate());
+
+                listing.CheckboxLabeled(
+                    "LC_Settings_MaskCodexWorkPreview".Translate(),
+                    ref Settings.If_MaskLockedCodexWorkPreview,
+                    "LC_Settings_MaskCodexWorkPreviewDesc".Translate());
+
                 if (oldDefaults != Settings.If_EnableFourColorDefaults || oldAutoInfer != Settings.If_AutoInferUnlistedApparel)
                 {
                     FourColorOverrides.RebuildCache();

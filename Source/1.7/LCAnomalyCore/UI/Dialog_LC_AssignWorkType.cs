@@ -4,7 +4,10 @@ using System.Linq;
 using LCAnomalyCore.Buildings;
 using LCAnomalyCore.Comp;
 using LCAnomalyCore.Comp.Pawns;
+using LCAnomalyCore.Defs;
+using LCAnomalyCore.GameComponent;
 using LCAnomalyCore.Interface;
+using LCAnomalyCore.Settings;
 using LCAnomalyCore.UI;
 using LCAnomalyCore.Util;
 using RimWorld;
@@ -404,9 +407,21 @@ namespace LCAnomalyCore.UI
             GUI.color = new Color(0.76f, 0.80f, 0.86f);
             Widgets.LabelFit(new Rect(textX, rect.y + 30f, textW, 18f), virtueLabel);
 
-            // Bottom area: Success Rate Progress Bar + Numeric/Tier label
+            // Bottom area: Success Rate Progress Bar + Numeric/Tier label (optionally masked until Codex unlocked)
             CompPawnStatus previewStatus = previewEmployee?.GetComp<CompPawnStatus>();
-            if (abnormality != null && previewStatus != null)
+            bool maskWorkIntel = IsWorkIntelMasked();
+            if (maskWorkIntel)
+            {
+                Rect lockedRow = new Rect(rect.x + 12f, rect.yMax - 42f, rect.width - 24f, 18f);
+                Text.Font = GameFont.Tiny;
+                Text.Anchor = TextAnchor.MiddleLeft;
+                GUI.color = new Color(0.95f, 0.78f, 0.36f);
+                Widgets.LabelFit(lockedRow, "LC_WorkPreview_LockedIntel".Translate());
+
+                Rect barOuter = new Rect(rect.x + 12f, rect.yMax - 22f, rect.width - 24f, 12f);
+                Widgets.DrawBoxSolidWithOutline(barOuter, new Color(0.05f, 0.06f, 0.08f, 0.95f), new Color(0.45f, 0.34f, 0.16f));
+            }
+            else if (abnormality != null && previewStatus != null)
             {
                 float rate = ComputeSuccessRatePreview(abnormality, previewStatus, workType);
                 Color tierColor = GetSuccessTierColor(rate);
@@ -504,11 +519,42 @@ namespace LCAnomalyCore.UI
             }
 
             GUI.color = Color.white;
+            if (IsWorkIntelMasked() && TryGetCodexEntry(out AbnormalityCodexEntryDef codexEntry))
+            {
+                Rect codexBtn = new Rect(dispatchRect.xMax + 8f, rect.y, Mathf.Max(90f, rect.xMax - btnW - dispatchRect.xMax - 16f), btnH);
+                if (Widgets.ButtonText(codexBtn, "LC_WorkPreview_OpenCodexBtn".Translate()))
+                {
+                    Find.WindowStack.Add(new Dialog_LC_EntityCodex(codexEntry));
+                }
+            }
+
             Rect confirmRect = new Rect(rect.xMax - btnW, rect.y, btnW, btnH);
             if (Widgets.ButtonText(confirmRect, "Confirm".Translate().CapitalizeFirst()))
             {
                 Close();
             }
+        }
+
+        private bool TryGetCodexEntry(out AbnormalityCodexEntryDef entry)
+        {
+            entry = heldPawn != null ? CodexIntelUtility.FindEntryForThingDef(heldPawn.def) : null;
+            return entry != null;
+        }
+
+        private bool IsWorkIntelMasked()
+        {
+            if (Setting_LCAnomalyCore_Main.Settings == null
+                || !Setting_LCAnomalyCore_Main.Settings.If_MaskLockedCodexWorkPreview)
+            {
+                return false;
+            }
+
+            if (!TryGetCodexEntry(out AbnormalityCodexEntryDef entry))
+            {
+                return false;
+            }
+
+            return !(GameComponent_LC.Instance?.HasCodexIntel(entry, CodexIntelSection.WorkPreferences) ?? true);
         }
 
         private string GetVirtueDisplay(EAnomalyWorkType workType)

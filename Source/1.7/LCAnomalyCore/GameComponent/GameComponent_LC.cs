@@ -21,6 +21,7 @@ namespace LCAnomalyCore.GameComponent
         public override void GameComponentOnGUI()
         {
             UI.ManagerBulletHudDrawer.DrawOnGUI();
+            UI.EscapedAbnormalityOverlayDrawer.DrawOffscreenThreatRadarOnGUI();
         }
 
         /// <summary>
