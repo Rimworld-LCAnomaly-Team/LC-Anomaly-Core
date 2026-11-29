@@ -226,7 +226,6 @@
     <Compile Include="Settings\Setting_LCAnomalyCore_Main.cs" />
     <Compile Include="Shaders\ImageEffect_Mosaic.cs" />
     <Compile Include="Singleton\LCCanvasSingleton.cs" />
-    <Compile Include="Sounds\ExtractRitualTransition.cs" />
     <Compile Include="UI\Dialog_LC_DepartmentCoreAssign.cs" />
     <Compile Include="UI\Dialog_LC_AssignWorkType.cs" />
     <Compile Include="UI\Dialog_LC_AssignEntity.cs" />
