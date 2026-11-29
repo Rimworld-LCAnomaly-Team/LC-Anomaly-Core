@@ -11,19 +11,6 @@ using Verse.Sound;
 
 namespace LCAnomalyCore.Util
 {
-    /// <summary>主管战术子弹类型。</summary>
-    public enum EManagerBulletType
-    {
-        HpHeal,
-        SpHeal,
-        RedShield,
-        WhiteShield,
-        BlackShield,
-        PaleShield,
-        Slow,
-        Execution
-    }
-
     /// <summary>
     /// 主管战术子弹系统：由中央本部、福利部、惩戒部通电核心解锁并发射。
     /// </summary>

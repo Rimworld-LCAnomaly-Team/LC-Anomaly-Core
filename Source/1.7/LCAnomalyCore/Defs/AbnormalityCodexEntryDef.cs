@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using LCAnomalyCore.Comp;
@@ -7,27 +7,6 @@ using Verse;
 
 namespace LCAnomalyCore.Defs
 {
-    /// <summary>图鉴条目的归档大类。</summary>
-    public enum CodexEntryKind
-    {
-        Auto = 0,
-        Abnormality = 1,
-        Tool = 2,
-        Ordeal = 3
-    }
-
-    /// <summary>脑叶图鉴可渐进解锁的情报模块位掩码。</summary>
-    [Flags]
-    public enum CodexIntelSection
-    {
-        None = 0,
-        BasicInfo = 1,
-        WorkPreferences = 2,
-        ManagementTips = 4,
-        EscapeCombat = 8,
-        All = BasicInfo | WorkPreferences | ManagementTips | EscapeCombat
-    }
-
     /// <summary>表示 <c>AbnormalityCodexEntryDef</c> 类型。</summary>
     public class AbnormalityCodexEntryDef : Def
     {

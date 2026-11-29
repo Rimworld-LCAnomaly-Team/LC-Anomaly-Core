@@ -9,22 +9,6 @@ using Verse.Sound;
 
 namespace LCAnomalyCore.Hediffs
 {
-    /// <summary>主管四色护盾弹 HediffComp 属性配置。</summary>
-    public class HediffCompProperties_BulletShield : HediffCompProperties
-    {
-        /// <summary>该护盾可吸收的四色伤害类型。</summary>
-        public FourColorDamageType damageType = FourColorDamageType.Red;
-
-        /// <summary>最大护盾吸收量。</summary>
-        public float maxShield = 50f;
-
-        /// <summary>初始化 <c>HediffCompProperties_BulletShield</c> 实例。</summary>
-        public HediffCompProperties_BulletShield()
-        {
-            compClass = typeof(HediffComp_BulletShield);
-        }
-    }
-
     /// <summary>
     /// 主管四色护盾弹拦截组件：吸收对应四色（及兼容原版物理/灵能）伤害直至耗尽或超时，并在受保护单位身上绘制彩色护盾光膜特效。
     /// </summary>

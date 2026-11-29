@@ -8,18 +8,6 @@ using Verse;
 
 namespace LCAnomalyCore.Util
 {
-    /// <summary>图鉴整体完成度与里程碑档位快照。</summary>
-    public struct CodexCompletionSnapshot
-    {
-        public int totalEntries;
-        public int discoveredEntries;
-        public int completedEntries;
-        public int unlockedSlots;
-        public int totalSlots;
-        public float completionPercent;
-        public int milestoneTier;
-    }
-
     /// <summary>
     /// 独立管理图鉴的情报模块解锁、工作偏好矩阵查询、PE-Box 联动与档案里程碑增益计算工具。
     /// </summary>
