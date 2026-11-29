@@ -30,6 +30,9 @@ namespace LCAnomalyCore.Misc
         /// </summary>
         protected bool hasInited;
 
+        /// <summary>是否抑制化蛋产物。</summary>
+        protected bool suppressEgg;
+
         #endregion 字段
 
         #region 生命周期
@@ -78,6 +81,7 @@ namespace LCAnomalyCore.Misc
             Scribe_Values.Look(ref bioSignature, "bioSignature", 0);
             Scribe_Values.Look(ref hasInited, "hasInited");
             Scribe_Values.Look(ref isEscaping, "isEscaping");
+            Scribe_Values.Look(ref suppressEgg, "suppressEgg", defaultValue: false);
         }
     }
 }

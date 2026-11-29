@@ -255,6 +255,15 @@ namespace LCAnomalyCore.Comp
         /// <summary>表示 <c>escaped</c>。</summary>
         protected bool escaped = false;
 
+        /// <summary>若为 true，该异想体死亡或退出战斗时不再化成蛋（用于废弃支部等一次性野生出逃体）。</summary>
+        public bool suppressEggOnDeath = false;
+
+        /// <summary>直接将异想体标记为游荡出逃状态而不触发基地警报信封与警报等级加成。</summary>
+        public void MarkRoamingWithoutAlert()
+        {
+            escaped = true;
+        }
+
         /// <summary>表示 <c>PeBoxProducedTemp</c>。</summary>
         protected int PeBoxProducedTemp = 0;
         /// <summary>表示 <c>NeBoxProducedTemp</c>。</summary>
@@ -465,6 +474,7 @@ namespace LCAnomalyCore.Comp
         {
             Scribe_Values.Look(ref biosignature, "biosignature", 0);
             Scribe_Values.Look(ref escaped, "escaped", defaultValue: false);
+            Scribe_Values.Look(ref suppressEggOnDeath, "suppressEggOnDeath", defaultValue: false);
             Scribe_Values.Look(ref qliphothCountCurrent, "qliphothCountCurrent", defaultValue: QliphothCountMax);
 
             Scribe_Values.Look(ref PeBoxProducedTemp, "PeBoxProducedTemp");
