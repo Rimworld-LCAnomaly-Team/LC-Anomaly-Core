@@ -17,4 +17,7 @@
 
   <LC_CoreSuppression_HodDebuff.label>培训核心抑制压制</LC_CoreSuppression_HodDebuff.label>
   <LC_CoreSuppression_HodDebuff.description>培训部核心抑制考核进行中，全员移动速度与全局工作速度降低 25%。</LC_CoreSuppression_HodDebuff.description>
+
+  <LC_CoreSuppression_HokmaDebuff.label>记录时滞压制</LC_CoreSuppression_HokmaDebuff.label>
+  <LC_CoreSuppression_HokmaDebuff.description>记录部核心抑制考核进行中，时间畸变使全员移速与工作速度降低 20%，精神崩溃阈值上升 8%。</LC_CoreSuppression_HokmaDebuff.description>
 </LanguageData>

@@ -53,6 +53,10 @@ namespace LCAnomalyCore.GameComponent
         public const string CoreSuppression_Netzach = "CoreSuppression_Netzach";
         public const string CoreSuppression_Gebura = "CoreSuppression_Gebura";
         public const string CoreSuppression_Binah = "CoreSuppression_Binah";
+        public const string CoreSuppression_Tiphereth = "CoreSuppression_Tiphereth";
+        public const string CoreSuppression_Chesed = "CoreSuppression_Chesed";
+        public const string CoreSuppression_Hokma = "CoreSuppression_Hokma";
+        public const string CoreSuppression_Architecture = "CoreSuppression_Architecture";
 
         private HashSet<string> discoveredAbnormalities = new HashSet<string>();
 
@@ -78,6 +82,9 @@ namespace LCAnomalyCore.GameComponent
             get => suppressionHealLocked;
             set => suppressionHealLocked = value;
         }
+
+        /// <summary>已完成的核心抑制数量。</summary>
+        public int CompletedCoreSuppressionCount => completedCoreSuppressions?.Count ?? 0;
 
         /// <summary>检查指定的核心抑制永久强化是否已完成。</summary>
         public bool HasCoreSuppression(string suppressionId)

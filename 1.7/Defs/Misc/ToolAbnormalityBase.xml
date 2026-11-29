@@ -116,6 +116,14 @@
                     </li>
                   </parts>
                 </li>
+                <li>
+                  <def>Nose</def>
+                  <coverage>0.01</coverage>
+                  <groups>
+                    <li>UpperHead</li>
+                    <li>FullHead</li>
+                  </groups>
+                </li>
               </parts>
             </li>
           </parts>

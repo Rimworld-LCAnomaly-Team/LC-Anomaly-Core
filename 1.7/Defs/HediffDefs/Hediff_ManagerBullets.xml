@@ -106,4 +106,25 @@
       </li>
     </stages>
   </HediffDef>
+
+  <HediffDef>
+    <defName>LC_CoreSuppression_HokmaDebuff</defName>
+    <label>Record temporal drag</label>
+    <description>During the Record Team Core Suppression examination, temporal distortion slows employee movement and global work speeds by 20% and increases mental break susceptibility.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <isBad>true</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <defaultLabelColor>(0.48, 0.72, 0.92)</defaultLabelColor>
+    <stages>
+      <li>
+        <statOffsets>
+          <MentalBreakThreshold>0.08</MentalBreakThreshold>
+        </statOffsets>
+        <statFactors>
+          <MoveSpeed>0.80</MoveSpeed>
+          <WorkSpeedGlobal>0.80</WorkSpeedGlobal>
+        </statFactors>
+      </li>
+    </stages>
+  </HediffDef>
 </Defs>

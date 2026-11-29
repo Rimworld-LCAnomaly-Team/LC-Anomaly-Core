@@ -181,6 +181,14 @@ namespace LCAnomalyCore.Util
             {
                 chance += 0.25f;
             }
+            if (GameComponent.GameComponent_LC.Instance?.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Chesed) == true)
+            {
+                chance += 0.15f;
+            }
+            if (GameComponent.GameComponent_LC.Instance?.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Architecture) == true)
+            {
+                chance += 0.15f;
+            }
 
             chance += CodexIntelUtility.GetBonusPeBoxChance();
             return Mathf.Clamp01(chance);
@@ -278,6 +286,33 @@ namespace LCAnomalyCore.Util
                 if (lc.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Yesod))
                 {
                     MergeOffset(offsets, Defs.StatDefOf.LC_AbnormalityStudyRate, 0.15f);
+                }
+
+                if (lc.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Tiphereth))
+                {
+                    MergeFactor(factors, StatDefOf.WorkSpeedGlobal, 1.08f);
+                    MergeFactor(factors, StatDefOf.IncomingDamageFactor, 0.92f);
+                }
+
+                if (lc.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Chesed))
+                {
+                    MergeFactor(factors, StatDefOf.InjuryHealingFactor, 1.20f);
+                    MergeOffset(offsets, StatDefOf.MentalBreakThreshold, -0.10f);
+                }
+
+                if (lc.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Hokma))
+                {
+                    MergeFactor(factors, StatDefOf.GlobalLearningFactor, 1.25f);
+                    MergeOffset(offsets, Defs.StatDefOf.LC_AbnormalityStudyRate, 0.10f);
+                    MergeOffset(offsets, StatDefOf.MentalBreakThreshold, -0.12f);
+                }
+
+                if (lc.HasCoreSuppression(GameComponent.GameComponent_LC.CoreSuppression_Architecture))
+                {
+                    MergeFactor(factors, StatDefOf.MoveSpeed, 1.12f);
+                    MergeFactor(factors, StatDefOf.WorkSpeedGlobal, 1.12f);
+                    MergeFactor(factors, StatDefOf.IncomingDamageFactor, 0.88f);
+                    MergeOffset(offsets, StatDefOf.MentalBreakThreshold, -0.15f);
                 }
             }
         }
