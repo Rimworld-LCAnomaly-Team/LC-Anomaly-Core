@@ -70,6 +70,7 @@
     <Compile Include="Defs\HistoryEventDefOf.cs" />
     <Compile Include="Defs\JobDefOf.cs" />
     <Compile Include="Defs\LCShaderTypeDef.cs" />
+    <Compile Include="Defs\RaceApparelGraphicDef.cs" />
     <Compile Include="Defs\RecipeDefOf.cs" />
     <Compile Include="Defs\ResearchProjectDefOf.cs" />
     <Compile Include="Defs\ResearchTabDefOf.cs" />
@@ -104,6 +105,7 @@
     <Compile Include="ModExtensions\AbnormalityCategory.cs" />
     <Compile Include="ModExtensions\FourColorDamageExtensions.cs" />
     <Compile Include="Patch\PatchMain.cs" />
+    <Compile Include="Patch\Patch_ApparelGraphicRecordGetter_RaceRouting.cs" />
     <Compile Include="Patch\Patch_ApparelProperties.cs" />
     <Compile Include="Patch\Patch_ColonistBarColonistDrawer.cs" />
     <Compile Include="UI\ITab_AbnormalityStudyNotes.cs" />
@@ -171,6 +173,7 @@
     <Compile Include="Util\SightUtil.cs" />
     <Compile Include="Util\StudyUtil.cs" />
     <Compile Include="Util\LCContainmentUtility.cs" />
+    <Compile Include="Util\RaceCompatibilityUtility.cs" />
     <Compile Include="Util\RoomRoleWorker_LCContainmentRoom.cs" />
     <Compile Include="Util\StatWorker_FourColor.cs" />
     <Compile Include="Util\StatWorker_LCContainmentStrength.cs" />
