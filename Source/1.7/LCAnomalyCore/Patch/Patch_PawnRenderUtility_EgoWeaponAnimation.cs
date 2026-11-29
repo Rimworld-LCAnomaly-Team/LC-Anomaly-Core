@@ -17,6 +17,9 @@ namespace LCAnomalyCore.Patch
     public static class Patch_PawnRenderUtility_EgoWeaponAnimation
     {
         /// <summary>拦截已注册的 E.G.O. 武器渲染并委托至自定义动画处理器。</summary>
+        [HarmonyPriority(Priority.High)]
+        [HarmonyBefore("com.SYS.rimworld.mod")]
+        [HarmonyAfter("Fortified")]
         public static bool Prefix(Pawn pawn, Vector3 drawPos, Rot4 facing, PawnRenderFlags flags)
         {
             if (pawn == null || pawn.Dead || !pawn.Spawned || flags.HasFlag(PawnRenderFlags.Portrait))
