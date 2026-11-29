@@ -71,6 +71,7 @@
     <Compile Include="Defs\JobDefOf.cs" />
     <Compile Include="Defs\LCShaderTypeDef.cs" />
     <Compile Include="Defs\RaceApparelGraphicDef.cs" />
+    <Compile Include="Defs\RaceApparelGraphicEntry.cs" />
     <Compile Include="Defs\RecipeDefOf.cs" />
     <Compile Include="Defs\ResearchProjectDefOf.cs" />
     <Compile Include="Defs\ResearchTabDefOf.cs" />
