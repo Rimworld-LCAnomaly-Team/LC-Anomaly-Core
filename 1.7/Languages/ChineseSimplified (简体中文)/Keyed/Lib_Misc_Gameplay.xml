@@ -33,8 +33,22 @@
   <LC_Settings_ShowFourColorHitIconsDesc>四色伤害命中时，在受击目标上方显示对应抗性等级或特效图标。</LC_Settings_ShowFourColorHitIconsDesc>
   <LC_Settings_ShowFourColorDamageNumbers>显示四色飘字伤害数值</LC_Settings_ShowFourColorDamageNumbers>
   <LC_Settings_ShowFourColorDamageNumbersDesc>四色伤害命中时，在受击位置显示带红/白/黑/蓝颜色标识的伤害数值。</LC_Settings_ShowFourColorDamageNumbersDesc>
-  <LC_Settings_GuaranteedFourColorHit>脑叶必中模式（E.G.O 与异想体）</LC_Settings_GuaranteedFourColorHit>
-  <LC_Settings_GuaranteedFourColorHitDesc>启用后，所有 E.G.O / 四色武器以及异想体与考验实体的普攻均无视掩体、天气、脱靶与近战闪避必定命中（主动技能与魔弹默认始终必中）。</LC_Settings_GuaranteedFourColorHitDesc>
+  <LC_Settings_HitMode>E.G.O 与异想体、考验的普攻命中</LC_Settings_HitMode>
+  <LC_HitMode_Vanilla>原版</LC_HitMode_Vanilla>
+  <LC_HitMode_Lobotomy>脑叶</LC_HitMode_Lobotomy>
+  <LC_HitMode_Guaranteed>必中</LC_HitMode_Guaranteed>
+  <LC_Settings_HitModeDesc>原版沿用原有命中规则。脑叶按攻防危险等级差和双方正义等级判定，远程保留掩体。必中忽略闪避和掩体。\n手动启用的四色武器也受此设置影响。普通武器、特殊技能与收容伤害维持原有规则，魔弹始终必中。</LC_Settings_HitModeDesc>
+  <LC_Col_HitDefense>命中防御</LC_Col_HitDefense>
+  <LC_Col_HitDefenseDesc>点击轮换种族的基础防御等级，仅用于脑叶命中计算。自动按 ZAYIN 计算，穿戴更高等级的 E.G.O 或手动配置的护甲时取较高值。异想体和考验固定使用自身危险等级。</LC_Col_HitDefenseDesc>
+  <LC_Hit_Auto>自动</LC_Hit_Auto>
+  <LC_Hit_Miss>未命中</LC_Hit_Miss>
+  <LC_Hit_Melee>近战命中率  {0}</LC_Hit_Melee>
+  <LC_Hit_Ranged>远程命中率  {0}</LC_Hit_Ranged>
+  <LC_Hit_Guaranteed>必中，忽略闪避与掩体</LC_Hit_Guaranteed>
+  <LC_Hit_Base>{0} 攻击 {1}，基础命中 {2}%</LC_Hit_Base>
+  <LC_Hit_Accuracy>攻方正义 {0}  +{1}%</LC_Hit_Accuracy>
+  <LC_Hit_Dodge>守方正义 {0}  −{1}%</LC_Hit_Dodge>
+  <LC_Hit_Cover>瞄准 {0} × 穿过掩体 {1}</LC_Hit_Cover>
   <LC_Settings_GlobalDamageScale>四色伤害全局倍率：x{0}</LC_Settings_GlobalDamageScale>
   <LC_Settings_GlobalDamageScaleDesc>作用于所有四色伤害计算的全局缩放倍率。</LC_Settings_GlobalDamageScaleDesc>
 

@@ -433,6 +433,7 @@ public class ValidationComponent : GameComponent
                 throw new InvalidOperationException($"NothingThere info card should show ALEPH without ZAYIN armor line. redExp='{ntRedExp}', riskExp='{ntRiskExp}'.");
 
             ValidateHitAndDodgeRules(testWorker, nothingThere, wepDmgStat);
+            HitChanceValidation.Run(map);
         }
         finally
         {
@@ -446,7 +447,7 @@ public class ValidationComponent : GameComponent
     private static void ValidateHitAndDodgeRules(Pawn testWorker, Pawn nothingThere, StatDef wepDmgStat)
     {
         var settings = LCAnomalyCore.Settings.Setting_LCAnomalyCore_Main.Settings;
-        bool prevGuaranteed = settings != null && settings.If_GuaranteedFourColorHit;
+        var previousMode = settings.HitMode;
 
         MethodInfo getDodgeMethod = typeof(Verb_MeleeAttack).GetMethod("GetDodgeChance", BindingFlags.Instance | BindingFlags.NonPublic);
         MethodInfo getNonMissMethod = typeof(Verb_MeleeAttack).GetMethod("GetNonMissChance", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -472,7 +473,7 @@ public class ValidationComponent : GameComponent
         }
         try
         {
-            if (settings != null) settings.If_GuaranteedFourColorHit = false;
+            settings.HitMode = LCAnomalyCore.Damage.LCHitMode.Vanilla;
 
             // 1. Magic Bullet always guarantees hit + shows tooltip note
             Verb mbVerb = magicBullet.TryGetComp<CompEquippable>()?.PrimaryVerb;
@@ -489,7 +490,8 @@ public class ValidationComponent : GameComponent
             if (!mbWepExp.Contains(expectedGuaranteedNote))
                 throw new InvalidOperationException($"Magic Bullet explanation missing guaranteed-hit note '{expectedGuaranteedNote}'.");
 
-            // 2. Large Abnormality (NothingThere BodySize=2.4) has 0% melee dodge in default mode
+            // 2. Dodge is folded into the single LC roll, regardless of body size.
+            settings.HitMode = LCAnomalyCore.Damage.LCHitMode.Lobotomy;
             Verb oneSinMelee = oneSinWep.TryGetComp<CompEquippable>()?.AllVerbs?.FirstOrDefault(v => v is Verb_MeleeAttack);
             if (oneSinMelee == null)
                 throw new InvalidOperationException("EgoWeapon_OneSin missing Verb_MeleeAttack.");
@@ -499,7 +501,7 @@ public class ValidationComponent : GameComponent
                 throw new InvalidOperationException($"NothingThere (BodySize={nothingThere.BodySize}) expected 0% melee dodge, got {ntDodgeDefault}.");
 
             // 3. Optional guaranteed-hit toggle makes normal E.G.O weapons (ranged + melee) always hit & bypass dodge
-            if (settings != null) settings.If_GuaranteedFourColorHit = true;
+            settings.HitMode = LCAnomalyCore.Damage.LCHitMode.Guaranteed;
 
             Verb laetVerb = laetitia.TryGetComp<CompEquippable>()?.PrimaryVerb;
             if (laetVerb == null)
@@ -516,7 +518,7 @@ public class ValidationComponent : GameComponent
         }
         finally
         {
-            if (settings != null) settings.If_GuaranteedFourColorHit = prevGuaranteed;
+            settings.HitMode = previousMode;
             if (spawnedTempShooter && !shooter.Destroyed) shooter.Destroy();
             if (!magicBullet.Destroyed) magicBullet.Destroy();
             if (!laetitia.Destroyed) laetitia.Destroy();

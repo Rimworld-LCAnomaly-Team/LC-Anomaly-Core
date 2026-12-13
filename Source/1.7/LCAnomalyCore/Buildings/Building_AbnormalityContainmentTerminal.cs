@@ -7,6 +7,7 @@ using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Interface;
 using LCAnomalyCore.UI;
 using LCAnomalyCore.Util;
+using LCAnomalyCore.Patch;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -69,6 +70,14 @@ namespace LCAnomalyCore.Buildings
         private int activeSessionNeCount;
         private int activeSessionMaxBoxes;
         private bool isStudySessionActive;
+
+        private void SetStudySessionActive(bool active)
+        {
+            if (isStudySessionActive == active) return;
+            isStudySessionActive = active;
+            Patch_RoomContainment.SetWorkActive(this, active);
+        }
+
         private int lastStudyActivityTick = -999999;
         private LC_StudyResult? lastStudyResult;
         private int resultDisplayUntilTick = -999999;
@@ -222,6 +231,7 @@ namespace LCAnomalyCore.Buildings
                 EjectContents();
             }
 
+            SetStudySessionActive(false);
             StopWorkingSustainer();
             base.DeSpawn(mode);
         }
@@ -233,7 +243,7 @@ namespace LCAnomalyCore.Buildings
 
             if (isStudySessionActive && Find.TickManager != null && Find.TickManager.TicksGame - lastStudyActivityTick > 120)
             {
-                isStudySessionActive = false;
+                SetStudySessionActive(false);
                 activeStudier = null;
                 nextNarrationTick = -999999;
                 StopWorkingSustainer();
@@ -596,7 +606,7 @@ namespace LCAnomalyCore.Buildings
             activeSessionPeCount = 0;
             activeSessionNeCount = 0;
             activeSessionMaxBoxes = cachedEntity?.PeBoxComp?.Props.amountProdueMax ?? 0;
-            isStudySessionActive = true;
+            SetStudySessionActive(true);
             lastStudyActivityTick = curTick;
             lastStudyResult = null;
             resultDisplayUntilTick = -999999;
@@ -638,9 +648,9 @@ namespace LCAnomalyCore.Buildings
                 activeSessionNeCount = cachedEntity.CurrentWorkNe;
                 activeSessionMaxBoxes = cachedEntity.PeBoxComp?.Props.amountProdueMax ?? 0;
                 nextNarrationTick = curTick + 210;
+                SetStudySessionActive(true);
                 NotifyBorderingDoorsWorkLockChanged(lockNow: true);
             }
-            isStudySessionActive = true;
             lastStudyActivityTick = curTick;
             if (studier != null)
             {
@@ -678,7 +688,7 @@ namespace LCAnomalyCore.Buildings
                 return;
             }
 
-            isStudySessionActive = true;
+            SetStudySessionActive(true);
             lastStudyActivityTick = Find.TickManager?.TicksGame ?? 0;
             EAnomalyWorkType effectiveWork = GameComponent.GameComponent_LC.Instance != null
                 ? GameComponent.GameComponent_LC.Instance.ResolveEffectiveWorkType(CurWorkType)
@@ -708,7 +718,7 @@ namespace LCAnomalyCore.Buildings
         {
             bool wasActive = isStudySessionActive;
             Pawn finishStudier = activeStudier;
-            isStudySessionActive = false;
+            SetStudySessionActive(false);
             lastStudyResult = result;
             resultDisplayUntilTick = (Find.TickManager?.TicksGame ?? 0) + 210;
             activeStudier = null;
@@ -745,7 +755,7 @@ namespace LCAnomalyCore.Buildings
             ReleaseHeldPawnFromStudyWait();
             if (isStudySessionActive)
             {
-                isStudySessionActive = false;
+                SetStudySessionActive(false);
                 NotifyBorderingDoorsWorkLockChanged(lockNow: false);
             }
         }
@@ -802,7 +812,7 @@ namespace LCAnomalyCore.Buildings
             activeSessionPeCount = 0;
             activeSessionNeCount = 0;
             activeSessionMaxBoxes = 0;
-            isStudySessionActive = false;
+            SetStudySessionActive(false);
             lastStudyActivityTick = -999999;
             lastStudyResult = null;
             resultDisplayUntilTick = -999999;

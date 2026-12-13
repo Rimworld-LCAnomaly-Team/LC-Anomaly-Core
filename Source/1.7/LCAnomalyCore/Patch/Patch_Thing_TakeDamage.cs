@@ -16,8 +16,15 @@ namespace LCAnomalyCore.Patch
         public static event Action<Pawn, Thing, DamageInfo, float> OnPawnDealtDamage;
 
         /// <summary>执行 <c>Prefix</c> 定义的操作。</summary>
-        public static void Prefix(ref DamageInfo dinfo)
+        public static bool Prefix(Thing __instance, ref DamageInfo dinfo, ref Verse.DamageWorker.DamageResult __result)
         {
+            // 收容后仍在飞行的弹丸、溅射和直接伤害同样不能伤到收容对象。
+            if (Patch_RoomContainment.IsContainedInRoom(__instance))
+            {
+                __result = new Verse.DamageWorker.DamageResult();
+                return false;
+            }
+
             DamageUtils.ConvertWeaponDamage(ref dinfo);
 
             // 非四色伤害由这里统一附加古老的信念赐福倍率，避免与 DamageUtils.GetAdjustedDamage 重复叠加
@@ -29,6 +36,7 @@ namespace LCAnomalyCore.Patch
                     dinfo.SetAmount(dinfo.Amount * blessingMult);
                 }
             }
+            return true;
         }
 
         /// <summary>执行 <c>Postfix</c> 定义的全局伤害监听回调。</summary>

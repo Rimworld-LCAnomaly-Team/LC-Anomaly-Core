@@ -9,6 +9,7 @@ internal sealed class AnimationSampleState : IDisposable
 {
     private readonly Pawn pawn;
     private readonly string clip;
+    private readonly int duration;
     private readonly Rot4 originalRotation;
     private readonly Stack<Action> restores = new();
 
@@ -16,6 +17,7 @@ internal sealed class AnimationSampleState : IDisposable
     {
         this.pawn = pawn;
         clip = anim.defName;
+        duration = anim.durationTicks;
         originalRotation = pawn.Rotation;
     }
 
@@ -30,10 +32,10 @@ internal sealed class AnimationSampleState : IDisposable
             Set(pawn.TryGetComp<CompAbnormality>(), "aimingLeft", facing == Rot4.West);
     }
 
-    private void Set(object obj, string key, object value)
+    private void Set(object obj, string key, object value, Type declaringType = null)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-        var field = obj.GetType().GetField(key, flags)
+        var field = (declaringType ?? obj.GetType()).GetField(key, flags)
             ?? throw new InvalidOperationException($"No field {key} on {obj.GetType()}");
         object old = field.GetValue(obj);
         restores.Push(() => field.SetValue(obj, old));
@@ -43,6 +45,13 @@ internal sealed class AnimationSampleState : IDisposable
     public void Seek(int tick)
     {
         var comp = pawn.TryGetComp<CompAbnormality>();
+        if (clip == "AllAroundHelper_Charge")
+        {
+            // 采样时没有推进组件计时器。前段使用机械臂，蓄力后段才显示锯盘。
+            Set(comp, "chargeTicksLeft", Math.Max(1, duration - tick));
+            if (pawn.Drawer.renderer.renderTree.rootNode is { } root)
+                root.requestRecache = true;
+        }
         if (clip.StartsWith("FairyFestival_"))
         {
             Set(pawn, "idlePhaseInitialized", true);
@@ -55,6 +64,11 @@ internal sealed class AnimationSampleState : IDisposable
             }
         }
         if (tick != 0) return;
+        if (clip is "AllAroundHelper_Lv1_Idle" or "AllAroundHelper_Lv2_Idle")
+        {
+            Set(comp, "escaped", false);
+            Set(comp, "qliphothCountCurrent", clip == "AllAroundHelper_Lv2_Idle" ? 1 : 2, typeof(CompAbnormality));
+        }
         // 可见图层由组件状态和动画共同决定。仅在采样期间切换，Dispose 恢复原值。
         if (clip.StartsWith("Schadenfreude_") && !clip.StartsWith("Schadenfreude_Box"))
         {
@@ -70,7 +84,6 @@ internal sealed class AnimationSampleState : IDisposable
         {
             Set(comp, "escaped", true);
             if (clip.EndsWith("_Spin")) Set(comp, "dashTicksLeft", 12);
-            if (clip.EndsWith("_Charge")) Set(comp, "chargeTicksLeft", 5);
             if (clip.EndsWith("_Shutdown")) Set(comp, "shutdownTicksLeft", 20);
         }
         if (clip.StartsWith("Scarecrow_") && !clip.Contains("Contained") ||

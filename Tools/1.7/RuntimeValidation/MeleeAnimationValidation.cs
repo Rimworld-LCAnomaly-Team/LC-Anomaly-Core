@@ -101,7 +101,9 @@ internal static class MeleeAnimationValidation
         {
             bool ordeal = kind.StartsWith("LCOrdeal_");
             Faction faction = ordeal ? Faction.OfMechanoids : first == null ? null : LCContainmentUtility.AbnormalityFaction;
-            attacker = PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed(kind), faction);
+            // 必须是新个体。前面的收容测试可能将带伪装或战斗状态的旧个体留在世界池中。
+            attacker = PawnGenerator.GeneratePawn(new PawnGenerationRequest(DefDatabase<PawnKindDef>.GetNamed(kind),
+                faction, forceGenerateNewPawn: true));
             GenSpawn.Spawn(attacker, cell, map);
             var comp = attacker.GetComp<CompAbnormality>();
             comp?.Notify_Escaped();
@@ -109,6 +111,12 @@ internal static class MeleeAnimationValidation
             if (kind == "Schadenfreude") Traverse.Create(comp).Field("isWatchedActive").SetValue(true);
             if (kind == "LaetitiaMonster") Traverse.Create(attacker).Field("isSpawning").SetValue(false);
             if (first == "PunishingBird_EnragedAttack") Traverse.Create(comp).Field("isEnraged").SetValue(true);
+            if (first == "NothingThere_DogAttack2")
+            {
+                Traverse.Create(comp).Method("TransitionToForm1").GetValue();
+                if (Traverse.Create(comp).Property<bool>("HasDisguise").Value)
+                    throw new InvalidOperationException("NothingThere dog fixture unexpectedly disguised.");
+            }
             if (first == "NothingThere_TrueMelee") Traverse.Create(comp).Method("TransitionToForm3").GetValue();
             if (kind.StartsWith("LCOrdeal_Amber") || kind == "LCOrdeal_CrimsonDawn")
             {
@@ -138,7 +146,7 @@ internal static class MeleeAnimationValidation
                 if (clip != wanted || shifted != (wanted == null) || checkedDodge != (result != Result.Miss)
                     || landed != (result is Result.Absorb or Result.Hit) || absorbed != (result == Result.Absorb)
                     || (damageEvents > 0) != (result == Result.Hit))
-                    throw new InvalidOperationException($"{kind} {result}: expected {wanted}, got {clip}, jitter={shifted}, dodge={checkedDodge}, landed={landed}, absorbed={absorbed}, damageEvents={damageEvents}.");
+                    throw new InvalidOperationException($"{kind} {result}: expected {wanted}, got {clip}, jitter={shifted}, dodge={checkedDodge}, landed={landed}, absorbed={absorbed}, damageEvents={damageEvents}, busy={attacker.stances.FullBodyBusy}, escaped={comp?.Escaped}, held={(attacker as LC_EntityBasePawn)?.IsHeldInContainment}.");
                 if (kind is "LCOrdeal_CrimsonNoon" or "LCOrdeal_CrimsonDusk")
                 {
                     ThingComp crimson = attacker.AllComps.Single(c => c is ILCMeleeAnimation);

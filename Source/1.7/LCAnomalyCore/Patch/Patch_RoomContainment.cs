@@ -1,11 +1,9 @@
-using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using LCAnomalyCore.Buildings;
 using LCAnomalyCore.Comp;
 using RimWorld;
 using Verse;
-using Verse.AI;
 
 namespace LCAnomalyCore.Patch
 {
@@ -41,25 +39,36 @@ namespace LCAnomalyCore.Patch
             return p.TryGetComp<CompAbnormalityHoldingPlatformTarget>()?.isEscaping == true;
         }
 
+        // 寻路线程只读快照。仅在工作开始和结束时替换数组，空闲门无需扫描整张地图的终端。
+        private sealed class ActiveSessions
+        {
+            internal volatile Building_AbnormalityContainmentTerminal[] terminals =
+                System.Array.Empty<Building_AbnormalityContainmentTerminal>();
+        }
+
+        private static readonly ConditionalWeakTable<Map, ActiveSessions> sessions = new();
+
+        internal static void SetWorkActive(Building_AbnormalityContainmentTerminal terminal, bool active)
+        {
+            if (terminal.Map == null) return;
+            var state = sessions.GetOrCreateValue(terminal.Map);
+            var current = state.terminals;
+            if (active == current.Contains(terminal)) return;
+            state.terminals = active ? current.Append(terminal).ToArray() : current.Where(t => t != terminal).ToArray();
+        }
+
         /// <summary>判断指定门当前是否因邻接正在进行工作的收容室而处于锁死状态。</summary>
-        /// <remarks>只读访问 Map.listerThings 与 regionGrid，保证寻路后台线程安全。</remarks>
+        /// <remarks>只读访问工作快照与 regionGrid，保证寻路后台线程安全。</remarks>
         public static bool IsDoorLockedByActiveWork(Building_Door door)
         {
-            if (door == null || !door.Spawned || door.Map?.listerThings == null || door.Map.regionGrid == null)
-            {
+            if (door?.Map == null || !sessions.TryGetValue(door.Map, out var state))
                 return false;
-            }
 
-            ThingDef terminalDef = Defs.ThingDefOf.LC_ContainmentTerminal;
-            List<Thing> terminals = terminalDef != null ? door.Map.listerThings.ThingsOfDef(terminalDef) : null;
-            if (terminals == null || terminals.Count == 0)
+            var terminals = state.terminals;
+            for (int i = 0; i < terminals.Length; i++)
             {
-                return false;
-            }
-
-            for (int i = 0; i < terminals.Count; i++)
-            {
-                if (terminals[i] is Building_AbnormalityContainmentTerminal term
+                var term = terminals[i];
+                if (term != null
                     && term.Spawned
                     && term.Occupied
                     && term.IsStudySessionActive)

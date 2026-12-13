@@ -6022,6 +6022,22 @@ public static class GameplayValidation
         {
             throw new InvalidOperationException("Room-contained PunishingBird must be non-hostile and ThreatDisabled.");
         }
+        var attackOptions = new FloatMenuOptionProvider_DraftedAttack();
+        foreach (var selected in new[] { new List<Pawn> { worker }, new List<Pawn> { worker, nonEmployee } })
+        {
+            var context = new FloatMenuContext(selected, bird.DrawPos, map);
+            if (attackOptions.GetOptionsFor(bird, context).Any())
+                throw new InvalidOperationException("Contained target exposed a drafted attack option.");
+        }
+        if (TargetingParameters.ForAttackAny().CanTarget(new TargetInfo(bird))
+            || FloatMenuUtility.GetMeleeAttackAction(worker, bird, out _) != null
+            || FloatMenuUtility.GetRangedAttackAction(worker, bird, out _) != null)
+            throw new InvalidOperationException("Contained bird accepted a player attack order.");
+        foreach (var damage in new[] { RimWorld.DamageDefOf.Blunt, LCAnomalyCore.Defs.DamageDefOf.LC_RedDamage })
+        {
+            if (bird.TakeDamage(new DamageInfo(damage, 15f, instigator: worker)).totalDamageDealt != 0f || bird.Dead)
+                throw new InvalidOperationException($"Contained bird took {damage.defName} damage.");
+        }
         if (EscapedAbnormalityOverlayDrawer.ShouldDrawEscapedOverlay(bird))
         {
             throw new InvalidOperationException("Room-contained PunishingBird must not draw escaped bottom overlay.");
@@ -6086,6 +6102,9 @@ public static class GameplayValidation
             throw new InvalidOperationException(
                 $"Breached PunishingBird door/unlock checks failed: locked={door2.IsLockedForActiveWork}, canOpenAnyDoor={bird.CanOpenAnyDoor}, doorPawnCanOpen={door2.PawnCanOpen(bird)}, blocksBird={door2.BlocksPawn(bird)}, workerOpen={door2.PawnCanOpen(worker)}");
         }
+        if (!TargetingParameters.ForAttackAny().CanTarget(new TargetInfo(bird)))
+            throw new InvalidOperationException("Breach did not release attack protection.");
+        Log.Message("[LC17 Validation] CONTAINED ATTACK PASS; single/multi menu, cursor, melee/ranged, damage, release");
         bool hostileAfterEscape = GenHostility.HostileTo(worker, bird);
         bool threatDisabledAfterEscape = bird.ThreatDisabled(worker);
         if (!hostileAfterEscape || threatDisabledAfterEscape)
@@ -6256,13 +6275,24 @@ public static class GameplayValidation
         }
         Pawn wcPawn = terminal2.HeldPawn ?? throw new InvalidOperationException("WellCheers failed to enter room containment.");
         CompAbnormality wcComp = wcPawn.GetComp<CompAbnormality>();
-        AcceptanceReport canDrink = (AcceptanceReport)wcComp.GetType().GetMethod("CanDirectDrink").Invoke(wcComp, new object[] { worker });
-        if (!canDrink.Accepted)
+        // 此前的出逃和熔毁会实际推进游戏，饮用测试需要一名未受战斗影响的员工。
+        Pawn drinker = SpawnValidationColonist(map, terminal2.Position);
+        try
         {
-            throw new InvalidOperationException($"Room-contained WellCheers CanDirectDrink failed: {canDrink.Reason}");
+            drinker.GetComp<CompPawnStatus>().SetPawnStatusEnabled(true);
+            AcceptanceReport canDrink = (AcceptanceReport)wcComp.GetType().GetMethod("CanDirectDrink").Invoke(wcComp, new object[] { drinker });
+            if (!canDrink.Accepted)
+            {
+                throw new InvalidOperationException($"Room-contained WellCheers CanDirectDrink failed: {canDrink.Reason}, spawned={wcPawn.Spawned}, held={terminal2.HeldPawn == wcPawn}, dead={drinker.Dead}, downed={drinker.Downed}");
+            }
+            wcComp.GetPlatformGizmos().ToList();
+            wcComp.GetPlatformFloatMenuOptions(drinker).ToList();
         }
-        wcComp.GetPlatformGizmos().ToList();
-        wcComp.GetPlatformFloatMenuOptions(worker).ToList();
+        finally
+        {
+            if (drinker.Spawned) drinker.DeSpawn();
+            if (!drinker.Destroyed) drinker.Destroy();
+        }
         terminal2.EjectContents();
         if (wcPawn.Spawned) wcPawn.DeSpawn();
         if (!wcPawn.Destroyed) wcPawn.Destroy();

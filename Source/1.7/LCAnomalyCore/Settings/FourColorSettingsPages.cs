@@ -1,3 +1,4 @@
+using LCAnomalyCore.Util;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -416,7 +417,7 @@ namespace LCAnomalyCore.Settings
             DrawRaceFilterBar(rect, ref y);
             DrawHintLine(rect, ref y, "LC_Page_RaceHint".Translate());
 
-            float fixedWidth = TargetKindWidth + FieldWidth * 4f + RevertWidth + 40f;
+            float fixedWidth = TargetKindWidth + LevelButtonWidth + FieldWidth * 4f + RevertWidth + 44f;
             float nameWidth = Mathf.Max(120f, rect.width - ScrollbarWidth - fixedWidth);
             Rect headerRect = new Rect(rect.x, y, rect.width - ScrollbarWidth, HeaderHeight);
             DrawRaceHeader(headerRect, nameWidth);
@@ -505,6 +506,10 @@ namespace LCAnomalyCore.Settings
                 float x = rect.x + nameWidth + 4f;
                 Widgets.Label(new Rect(x, rect.y, TargetKindWidth, HeaderHeight), "LC_Col_TargetKind".Translate());
                 x += TargetKindWidth + 4f;
+                Rect hitLevel = new Rect(x, rect.y, LevelButtonWidth, HeaderHeight);
+                Widgets.Label(hitLevel, "LC_Col_HitDefense".Translate());
+                TooltipHandler.TipRegion(hitLevel, "LC_Col_HitDefenseDesc".Translate());
+                x += LevelButtonWidth + 4f;
                 Widgets.Label(new Rect(x, rect.y, FieldWidth, HeaderHeight), "LC_Col_Red".Translate());
                 x += FieldWidth + 4f;
                 Widgets.Label(new Rect(x, rect.y, FieldWidth, HeaderHeight), "LC_Col_White".Translate());
@@ -547,6 +552,17 @@ namespace LCAnomalyCore.Settings
             }
 
             x += TargetKindWidth + 4f;
+            Rect hitLevel = new Rect(x, row.y + 3f, LevelButtonWidth, 22f);
+            bool entity = DamageUtils.TryGetEntityRiskLevel(def, out var innate);
+            string level = entity ? innate.ToString() : profile.hitRiskLevel == 0
+                ? "LC_Hit_Auto".Translate().ToString() : ((LCRiskLevel)profile.hitRiskLevel).ToString();
+            if (Widgets.ButtonText(hitLevel, level, active: !entity))
+            {
+                FourColorOverrides.SetRaceOverride(def, profile.targetKind, profile.red, profile.white,
+                    profile.black, profile.pale, (profile.hitRiskLevel + 1) % 6);
+            }
+            TooltipHandler.TipRegion(hitLevel, "LC_Col_HitDefenseDesc".Translate());
+            x += LevelButtonWidth + 4f;
             DrawFloatField(new Rect(x, row.y + 3f, FieldWidth, 22f), $"R|{def.defName}|r",
                 profile.red, 0f, 5f,
                 v => FourColorOverrides.SetRaceOverride(def, profile.targetKind, v ?? 1f, profile.white, profile.black, profile.pale));

@@ -56,15 +56,20 @@ namespace LCAnomalyCore.Buildings
         private CompRefuelable compRefuelable;
 
         private const int HealPulseDurationTicks = 75;
-        private static Material healWaveMat;
-        private static MaterialPropertyBlock healWavePropBlock;
-
         private GenDraw.FillableBarRequest fillableBarRequest;
-        private int healTimer = 0;
-        private int healPulseTicksRemaining = 0;
-        private bool healPulseWasActiveHeal = false;
-        private float healPulseMaxRadius = 5f;
-        private readonly List<IntVec3> cachedPulseCells = new List<IntVec3>();
+        private int healTimer;
+        private int healPulseTicksRemaining;
+        private List<int> pulseContacts = new();
+        private readonly DepartmentHealWave wave = new();
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref healTimer, "lcHealTimer");
+            Scribe_Values.Look(ref healPulseTicksRemaining, "lcPulseTicksRemaining");
+            Scribe_Collections.Look(ref pulseContacts, "lcPulseContacts", LookMode.Value);
+            pulseContacts ??= new List<int>();
+        }
 
         /// <inheritdoc />
         protected override void Tick()
@@ -73,7 +78,7 @@ namespace LCAnomalyCore.Buildings
 
             if (healPulseTicksRemaining > 0)
             {
-                healPulseTicksRemaining--;
+                AdvancePulse();
             }
 
             //通电才能工作
@@ -108,75 +113,79 @@ namespace LCAnomalyCore.Buildings
         public override void DeSpawn(DestroyMode mode = DestroyMode.Vanish)
         {
             //清理所有已分配员工
+            StopPulse();
+            wave.Dispose();
             CompDepartmentCore.UnassignAllPawn();
             base.DeSpawn(mode);
         }
 
-        /// <summary>
-        /// 房间内的员工治疗（供周期再生与运行时校验调用）
-        /// </summary>
-        public void TryHeal()
-        {
-            // 安保部核心抑制期间临时封锁部门核心再生器
-            if (GameComponent.GameComponent_LC.Instance?.SuppressionHealLocked == true)
-                return;
-
-            //不在房间内则不进行治疗
-            Room room = ResolveHealRoom();
-            if (room == null)
-                return;
-
-            //获取房间内所有的Pawn并累计消耗燃料
-            int healTimes = 0;
-            float unitConsume = DepartmentCoreUtility.GetEffectiveHealFuelCost(CompDepartmentCore.Props.healConsumeAmount);
-            float remainingFuel = CompRefuelable.Fuel;
-            var roomPawns = room.ContainedThings<Pawn>();
-            foreach (Pawn employee in roomPawns)
-            {
-                //不是玩家派系的pawn禁止恢复
-                if (employee.Faction == null || employee.Faction != Faction.OfPlayer)
-                    continue;
-
-                //不存在或者没激活员工状态则禁止恢复
-                var comp = employee.GetComp<CompPawnStatus>();
-                if (comp == null || !comp.Enabled)
-                    continue;
-
-                if (remainingFuel < unitConsume)
-                    break;
-
-                int used = CompDepartmentCore.DoHeal(employee, remainingFuel);
-                if (used > 0)
-                {
-                    healTimes += used;
-                    remainingFuel -= unitConsume * used;
-                }
-            }
-
-            //按照治疗次数消耗燃料
-            if (healTimes > 0)
-            {
-                float amount = unitConsume * healTimes;
-                CompRefuelable.ConsumeFuel(amount);
-
-                LogUtil.Message($"{def.defName} consumed {amount} KCorpAmpoule.");
-            }
-
-            if (healTimes > 0 || CompRefuelable.Fuel >= unitConsume)
-            {
-                StartHealPulse(room, didHeal: healTimes > 0);
-            }
-        }
-
         private Room ResolveHealRoom()
         {
-            Map map = MapHeld;
-            if (map == null)
-            {
+            if (!Spawned || !CompPower.PowerOn
+                || GameComponent.GameComponent_LC.Instance?.SuppressionHealLocked == true)
                 return null;
+            Room room = InteractionCell.GetRoom(Map) ?? this.GetRoom();
+            return room != null && !room.TouchesMapEdge ? room : null;
+        }
+
+        /// <summary>仅发射能量波。治疗与扣费均发生在波前抵达员工时。</summary>
+        public void TryHeal()
+        {
+            if (healPulseTicksRemaining > 0 || ResolveHealRoom() is not Room room
+                || CompRefuelable.Fuel < DepartmentCoreUtility.GetEffectiveHealFuelCost(CompDepartmentCore.Props.healConsumeAmount))
+                return;
+
+            wave.Prepare(room, DrawPos);
+            pulseContacts.Clear();
+            healPulseTicksRemaining = HealPulseDurationTicks;
+        }
+
+        private void StopPulse()
+        {
+            healPulseTicksRemaining = 0;
+            pulseContacts.Clear();
+        }
+
+        private float PulseRadius => wave.MaxRadius * (1f - (float)healPulseTicksRemaining / HealPulseDurationTicks);
+
+        private void AdvancePulse()
+        {
+            Room room = ResolveHealRoom();
+            if (room == null)
+            {
+                StopPulse();
+                return;
             }
 
-            return InteractionCell.GetRoom(map) ?? this.GetRoom();
+            wave.Prepare(room, DrawPos);
+            float previous = PulseRadius;
+            healPulseTicksRemaining--;
+            float radius = PulseRadius;
+            float cost = DepartmentCoreUtility.GetEffectiveHealFuelCost(CompDepartmentCore.Props.healConsumeAmount);
+            var employees = Map.mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer);
+            for (int i = 0; i < employees.Count; i++)
+            {
+                Pawn pawn = employees[i];
+                if (!pawn.Spawned || pawn.Dead || pawn.GetComp<CompPawnStatus>()?.Enabled != true
+                    || pulseContacts.Contains(pawn.thingIDNumber))
+                    continue;
+
+                // 使用本帧扫过的环带，避免大房间中跨格漏判。已走过的中心不会补发治疗。
+                float distance = (pawn.Position.ToVector3Shifted() - DrawPos).Yto0().magnitude;
+                if (distance < previous - DepartmentHealWave.ContactWidth
+                    || distance > radius + DepartmentHealWave.ContactWidth || pawn.GetRoom() != room)
+                    continue;
+
+                float fuel = CompRefuelable.Fuel;
+                if (fuel < cost)
+                    break;
+                pulseContacts.Add(pawn.thingIDNumber);
+                int used = CompDepartmentCore.DoHeal(pawn, fuel);
+                if (used > 0 && cost > 0f)
+                    CompRefuelable.ConsumeFuel(cost * used);
+            }
+            if (healPulseTicksRemaining == 0)
+                pulseContacts.Clear();
         }
 
         private Color GetHealOverlayColor(float alpha)
@@ -187,41 +196,15 @@ namespace LCAnomalyCore.Buildings
             return blended;
         }
 
-        private void StartHealPulse(Room room, bool didHeal)
-        {
-            healPulseTicksRemaining = HealPulseDurationTicks;
-            healPulseWasActiveHeal = didHeal;
-            cachedPulseCells.Clear();
-            if (room != null && !room.TouchesMapEdge && room.CellCount <= 1500)
-            {
-                cachedPulseCells.AddRange(room.Cells);
-                healPulseMaxRadius = Mathf.Clamp(Mathf.Sqrt(room.CellCount / Mathf.PI) + 1.2f, 3.2f, 11f);
-            }
-            else
-            {
-                healPulseMaxRadius = 4.5f;
-            }
-
-            if (didHeal && Spawned && Map != null)
-            {
-                FleckMaker.Static(DrawPos, Map, FleckDefOf.PsycastAreaEffect, 2.4f);
-            }
-        }
-
-        /// <inheritdoc />
         public override void DrawExtraSelectionOverlays()
         {
             base.DrawExtraSelectionOverlays();
+            if (!Spawned) return;
+            Room room = InteractionCell.GetRoom(Map) ?? this.GetRoom();
+            if (room == null || room.TouchesMapEdge) return;
 
-            Room room = ResolveHealRoom();
-            if (room == null || room.TouchesMapEdge || room.CellCount > 1500)
-            {
-                return;
-            }
-
-            cachedPulseCells.Clear();
-            cachedPulseCells.AddRange(room.Cells);
-            GenDraw.DrawFieldEdges(cachedPulseCells, GetHealOverlayColor(0.85f));
+            wave.Prepare(room, DrawPos);
+            GenDraw.DrawFieldEdges(wave.Cells, GetHealOverlayColor(0.85f));
         }
 
         /// <summary>
@@ -248,44 +231,10 @@ namespace LCAnomalyCore.Buildings
 
         private void DrawHealPulseOverlay(Vector3 drawLoc)
         {
-            if (healPulseTicksRemaining <= 0)
-            {
+            if (healPulseTicksRemaining <= 0 || !UnityData.IsInMainThread || ResolveHealRoom() is not Room room)
                 return;
-            }
-
-            float t = 1f - (float)healPulseTicksRemaining / HealPulseDurationTicks;
-            float alpha = Mathf.Sin(t * Mathf.PI);
-            if (alpha <= 0.01f)
-            {
-                return;
-            }
-
-            float intensity = healPulseWasActiveHeal ? 1f : 0.42f;
-            if (cachedPulseCells.Count > 0)
-            {
-                GenDraw.DrawFieldEdges(cachedPulseCells, GetHealOverlayColor(0.90f * alpha * intensity));
-            }
-
-            if (!UnityData.IsInMainThread)
-            {
-                return;
-            }
-
-            healWaveMat ??= MaterialPool.MatFrom("Other/ShieldBubble", ShaderDatabase.Transparent);
-            if (healWaveMat == null)
-            {
-                return;
-            }
-
-            healWavePropBlock ??= new MaterialPropertyBlock();
-            Color waveColor = GetHealOverlayColor(0.48f * alpha * intensity);
-            healWavePropBlock.SetColor(ShaderPropertyIDs.Color, waveColor);
-
-            float diameter = Mathf.Lerp(2.4f, healPulseMaxRadius * 2f, t);
-            Vector3 pos = drawLoc;
-            pos.y = AltitudeLayer.MoteLow.AltitudeFor();
-            var matrix = Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(diameter, 1f, diameter));
-            GenDraw.DrawMeshNowOrLater(MeshPool.plane10, matrix, healWaveMat, drawNow: false, properties: healWavePropBlock);
+            wave.Prepare(room, DrawPos);
+            wave.Draw(drawLoc, PulseRadius, GetHealOverlayColor(0.85f));
         }
 
         /// <summary>

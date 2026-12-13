@@ -136,11 +136,28 @@ internal sealed class AnimationValidation
         parms.facing = Rot4.West;
         Mesh west = node.GetMesh(parms);
         parms.flags = PawnRenderFlags.Portrait;
-        if (eastArtwork && (west != MeshPool.GridPlaneFlip(east) || node.GetMesh(parms) != east))
+        if (eastArtwork && (!MirroredPart(east, west) || node.GetMesh(parms) != east))
             throw new InvalidOperationException($"Incorrect west/portrait mirror: {pawn.kindDef}/{node.Props.tagDef}");
         if (frontal && node is LCAnomalyCore.Render.PawnRenderNode_StillState && west != east)
             throw new InvalidOperationException($"Unexpected west mesh on a front-facing joint: {pawn.kindDef}/{node.Props.tagDef}");
         facingChecks++;
+    }
+
+    // 裁剪后的平面可能偏离原点。以相同 UV 的顶点检查镜像，覆盖偏移、朝向和尺寸。
+    private static bool MirroredPart(Mesh east, Mesh west)
+    {
+        if (west == null || east == west) return false;
+        Vector3[] ev = east.vertices, wv = west.vertices;
+        Vector2[] euv = east.uv, wuv = west.uv;
+        if (ev.Length != 4 || wv.Length != 4 || euv.Length != 4 || wuv.Length != 4) return false;
+        for (int i = 0; i < 4; i++)
+        {
+            // MeshMakerPlanes 的顶点顺序为左下、左上、右上、右下。
+            int j = 3 - i;
+            Vector3 reflected = new Vector3(-ev[i].x, ev[i].y, ev[i].z);
+            if ((wv[j] - reflected).sqrMagnitude > 1e-10f || euv[i] != wuv[j]) return false;
+        }
+        return euv[0].x < euv[3].x && wuv[0].x > wuv[3].x;
     }
 
     private static float SampleZoom(string name)
@@ -149,7 +166,8 @@ internal sealed class AnimationValidation
         if (name.StartsWith("BurrowingHeaven") || name.StartsWith("PunishingBird_Enraged") ||
             name.StartsWith("Woodsman_Attack") || name.StartsWith("Ppodae_Frenzy") ||
             name.StartsWith("LCOrdeal_VioletShrine") || name.StartsWith("LCOrdeal_AmberMidnight") ||
-            name is "LCOrdeal_VioletNoon_Impact" or "NothingThere_TrueGoodbye") return 0.26f;
+            name is "LCOrdeal_VioletNoon_Impact" or "NothingThere_TrueGoodbye" or
+                "NothingThere_TrueMelee" or "Woodsman_Room_Awaken") return 0.26f;
         return 0.42f;
     }
 

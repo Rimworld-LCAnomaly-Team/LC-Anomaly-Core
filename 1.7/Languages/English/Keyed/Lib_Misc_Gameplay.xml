@@ -33,8 +33,22 @@
   <LC_Settings_ShowFourColorHitIconsDesc>Display floating resistance grade/effectiveness icons above struck targets when four-color damage hits.</LC_Settings_ShowFourColorHitIconsDesc>
   <LC_Settings_ShowFourColorDamageNumbers>Show floating four-color damage numbers</LC_Settings_ShowFourColorDamageNumbers>
   <LC_Settings_ShowFourColorDamageNumbersDesc>Display color-coded numeric four-color damage values (RED / WHITE / BLACK / PALE) when hits connect.</LC_Settings_ShowFourColorDamageNumbersDesc>
-  <LC_Settings_GuaranteedFourColorHit>LobCorp guaranteed-hit mode (E.G.O &amp; Entities)</LC_Settings_GuaranteedFourColorHit>
-  <LC_Settings_GuaranteedFourColorHitDesc>Make all E.G.O / four-color weapons and Abnormality / Ordeal attacks always hit, ignoring cover, weather, miss, and melee dodge (active skills and Magic Bullet always hit regardless of this setting).</LC_Settings_GuaranteedFourColorHitDesc>
+  <LC_Settings_HitMode>E.G.O, Abnormality and Ordeal accuracy</LC_Settings_HitMode>
+  <LC_HitMode_Vanilla>Vanilla</LC_HitMode_Vanilla>
+  <LC_HitMode_Lobotomy>LobCorp</LC_HitMode_Lobotomy>
+  <LC_HitMode_Guaranteed>Guaranteed</LC_HitMode_Guaranteed>
+  <LC_Settings_HitModeDesc>Vanilla keeps the original hit rules. LobCorp uses the difference in risk levels and both sides’ Justice, with cover for ranged attacks. Guaranteed ignores dodge and cover.\nAlso applies to manually configured four-color weapons. Other weapons, special abilities and containment damage keep their existing rules. Magic Bullet always hits.</LC_Settings_HitModeDesc>
+  <LC_Col_HitDefense>Defense</LC_Col_HitDefense>
+  <LC_Col_HitDefenseDesc>Click to cycle the base defense level for LobCorp accuracy only. Auto uses ZAYIN. Higher-level E.G.O or manually configured armor takes precedence. Abnormalities and Ordeals always use their own risk level.</LC_Col_HitDefenseDesc>
+  <LC_Hit_Auto>Auto</LC_Hit_Auto>
+  <LC_Hit_Miss>Miss</LC_Hit_Miss>
+  <LC_Hit_Melee>Melee hit chance  {0}</LC_Hit_Melee>
+  <LC_Hit_Ranged>Ranged hit chance  {0}</LC_Hit_Ranged>
+  <LC_Hit_Guaranteed>Guaranteed hit, ignores dodge and cover</LC_Hit_Guaranteed>
+  <LC_Hit_Base>{0} vs {1}  ·  Base chance {2}%</LC_Hit_Base>
+  <LC_Hit_Accuracy>Attacker Justice {0}  +{1}%</LC_Hit_Accuracy>
+  <LC_Hit_Dodge>Defender Justice {0}  −{1}%</LC_Hit_Dodge>
+  <LC_Hit_Cover>Aim {0} × Chance past cover {1}</LC_Hit_Cover>
   <LC_Settings_GlobalDamageScale>Global four-color damage scale: x{0}</LC_Settings_GlobalDamageScale>
   <LC_Settings_GlobalDamageScaleDesc>Global multiplier applied to four-color damage calculations.</LC_Settings_GlobalDamageScaleDesc>
 

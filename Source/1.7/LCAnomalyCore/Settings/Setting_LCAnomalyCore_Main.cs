@@ -2,6 +2,7 @@
 using LCAnomalyCore.Damage;
 using UnityEngine;
 using Verse;
+using Verse.Sound;
 
 namespace LCAnomalyCore.Settings
 {
@@ -115,6 +116,49 @@ namespace LCAnomalyCore.Settings
             }
         }
 
+        private static void DrawHitMode(Listing_Standard listing)
+        {
+            const float labelOffset = Widgets.RadioButtonSize + 5f;
+            const float gap = 20f;
+            string title = "LC_Settings_HitMode".Translate();
+            string[] labels = { "LC_HitMode_Vanilla".Translate(), "LC_HitMode_Lobotomy".Translate(), "LC_HitMode_Guaranteed".Translate() };
+            float optionWidth = 72f;
+            foreach (string label in labels)
+                optionWidth = Mathf.Max(optionWidth, labelOffset + Mathf.Ceil(Text.CalcSize(label).x) + 4f);
+
+            float groupWidth = optionWidth * labels.Length + gap * (labels.Length - 1);
+            float width = listing.ColumnWidth;
+            bool stack = groupWidth > width;
+            bool inline = Text.CalcSize(title).x + gap + groupWidth <= width;
+            float rowHeight = Mathf.Max(30f, Text.LineHeight + 4f);
+            float titleHeight = inline ? 0f : Mathf.Max(rowHeight, Text.CalcHeight(title, width));
+            Rect area = listing.GetRect(titleHeight + rowHeight * (stack ? labels.Length : 1));
+            using (new TextBlock(GameFont.Small, TextAnchor.MiddleLeft, true))
+            {
+                Widgets.Label(new Rect(area.x, area.y, inline ? width - groupWidth - gap : width,
+                    inline ? rowHeight : titleHeight), title);
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    var mode = (LCHitMode)i;
+                    float x = inline ? area.xMax - groupWidth : area.x;
+                    if (!stack) x += i * (optionWidth + gap);
+                    float y = area.y + titleHeight + (stack ? i * rowHeight : 0f);
+                    float w = stack ? width : optionWidth;
+                    bool chosen = Settings.HitMode == mode;
+                    bool clicked = Widgets.RadioButton(x, y + (rowHeight - Widgets.RadioButtonSize) / 2f, chosen);
+                    Widgets.Label(new Rect(x + labelOffset, y, w - labelOffset, rowHeight), labels[i]);
+                    var labelButton = new Rect(x + Widgets.RadioButtonSize, y, w - Widgets.RadioButtonSize, rowHeight);
+                    if (Widgets.ButtonInvisible(labelButton) && !chosen)
+                    {
+                        RimWorld.SoundDefOf.Tick_Tiny.PlayOneShotOnCamera();
+                        clicked = true;
+                    }
+                    if (clicked) Settings.HitMode = mode;
+                }
+            }
+            TooltipHandler.TipRegion(area, "LC_Settings_HitModeDesc".Translate());
+        }
+
         private void DrawCombatTab(Rect rect)
         {
             Listing_Standard listing = new Listing_Standard();
@@ -134,10 +178,7 @@ namespace LCAnomalyCore.Settings
                     "LC_Settings_ShowFourColorDamageNumbers".Translate(),
                     ref Settings.If_ShowFourColorDamageNumbers,
                     "LC_Settings_ShowFourColorDamageNumbersDesc".Translate());
-                listing.CheckboxLabeled(
-                    "LC_Settings_GuaranteedFourColorHit".Translate(),
-                    ref Settings.If_GuaranteedFourColorHit,
-                    "LC_Settings_GuaranteedFourColorHitDesc".Translate());
+                DrawHitMode(listing);
 
                 string scaleLabel = "LC_Settings_GlobalDamageScale".Translate(Settings.FourColorGlobalDamageScale.ToString("0.00"));
                 Settings.FourColorGlobalDamageScale = Mathf.Clamp(

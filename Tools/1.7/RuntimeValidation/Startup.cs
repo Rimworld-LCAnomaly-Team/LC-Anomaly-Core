@@ -32,6 +32,10 @@ public static class Startup
                 File.WriteAllText(Path.Combine(GenFilePaths.SaveDataFolderPath, "translation-errors.txt"), report.ToString());
                 foreach (var def in DefDatabase<ThingDef>.AllDefsListForReading.Where(IsSeries))
                 {
+                    if (typeof(LCAnomalyCore.Misc.LC_FX_Standard).IsAssignableFrom(def.thingClass)
+                        && def.drawerType != DrawerType.None && def.graphicData == null
+                        && def.thingClass.GetMethod("DrawAt", BindingFlags.Instance | BindingFlags.NonPublic)?.DeclaringType == typeof(Thing))
+                        throw new InvalidOperationException($"Missing graphic or custom renderer on active transition {def.defName}");
                     foreach (string error in def.ConfigErrors())
                         Log.Error("[LC17 Validation] Config " + def.defName + ": " + error);
                     if (def.race != null && !def.race.Humanlike && !def.race.IsMechanoid && def.race.trainability == null)

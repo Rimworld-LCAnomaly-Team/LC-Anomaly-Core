@@ -20,7 +20,20 @@ namespace LCAnomalyCore.Settings
 
         public bool If_ShowFourColorHitIcons = true;
         public bool If_ShowFourColorDamageNumbers = true;
+        // 沿用旧开关的存档键，旧配置中开启必中时优先还原为必中。
         public bool If_GuaranteedFourColorHit = false;
+        private bool useLobotomyAccuracy = true;
+        public LCHitMode HitMode
+        {
+            get => If_GuaranteedFourColorHit ? LCHitMode.Guaranteed
+                : useLobotomyAccuracy ? LCHitMode.Lobotomy : LCHitMode.Vanilla;
+            set
+            {
+                If_GuaranteedFourColorHit = value == LCHitMode.Guaranteed;
+                useLobotomyAccuracy = value != LCHitMode.Vanilla;
+            }
+        }
+
         public bool If_EnableFourColorDefaults = true;
         public bool If_AutoInferUnlistedApparel = true;
         public bool If_EnableQualityScaling = true;
@@ -210,6 +223,7 @@ namespace LCAnomalyCore.Settings
             Scribe_Values.Look(ref If_ShowFourColorHitIcons, "If_ShowFourColorHitIcons", true);
             Scribe_Values.Look(ref If_ShowFourColorDamageNumbers, "If_ShowFourColorDamageNumbers", true);
             Scribe_Values.Look(ref If_GuaranteedFourColorHit, "If_GuaranteedFourColorHit", false);
+            Scribe_Values.Look(ref useLobotomyAccuracy, "UseLobotomyAccuracy", true);
             Scribe_Values.Look(ref If_EnableFourColorDefaults, "If_EnableFourColorDefaults", true);
             Scribe_Values.Look(ref If_AutoInferUnlistedApparel, "If_AutoInferUnlistedApparel", true);
             Scribe_Values.Look(ref If_EnableQualityScaling, "If_EnableQualityScaling", true);
@@ -325,7 +339,7 @@ namespace LCAnomalyCore.Settings
         {
             If_ShowFourColorHitIcons = true;
             If_ShowFourColorDamageNumbers = true;
-            If_GuaranteedFourColorHit = false;
+            HitMode = LCHitMode.Lobotomy;
             If_EnableFourColorDefaults = true;
             If_AutoInferUnlistedApparel = true;
             If_EnableQualityScaling = true;

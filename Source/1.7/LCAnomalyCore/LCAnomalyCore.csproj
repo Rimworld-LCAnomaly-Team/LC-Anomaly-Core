@@ -8,6 +8,7 @@
     <Compile Include="Util\AbnormalityUtility.cs" />
     <Compile Include="Buildings\Building_CogitoBucket.cs" />
     <Compile Include="Buildings\Building_DepartmentCore.cs" />
+    <Compile Include="Buildings\DepartmentHealWave.cs" />
     <Compile Include="Buildings\EDepartmentType.cs" />
     <Compile Include="Buildings\Building_EnkephalinGenerator.cs" />
     <Compile Include="Buildings\Building_ExtractionWell.cs" />
@@ -129,6 +130,7 @@
     <Compile Include="Interface\IAbnormalityContainmentUnit.cs" />
     <Compile Include="Interface\ILCFourColorDynamicResistance.cs" />
     <Compile Include="Interface\ILCMeleeAnimation.cs" />
+    <Compile Include="Interface\ILCDirectRangedAttack.cs" />
     <Compile Include="Interface\ILCPawnDamageInterceptor.cs" />
     <Compile Include="Interface\ILCPawnPostInterceptDamageHandler.cs" />
     <Compile Include="Interface\ILCPawnStudyModifier.cs" />
@@ -162,6 +164,7 @@
     <Compile Include="Patch\PatchPawnUtils.cs" />
     <Compile Include="Patch\Patch_PawnRenderTree_HeldScale.cs" />
     <Compile Include="Patch\Patch_RoomContainment.cs" />
+    <Compile Include="Patch\Patch_ContainedAttack.cs" />
     <Compile Include="Patch\Patch_Pawn_CanOpenAnyDoor_RoomContainment.cs" />
     <Compile Include="Patch\Patch_Building_Door_PawnCanOpen_RoomContainment.cs" />
     <Compile Include="Patch\Patch_Building_Door_FreePassage_RoomContainment.cs" />
@@ -185,8 +188,12 @@
     <Compile Include="Patch\Patch_Pawn_MeleeVerbs_TryMeleeAttack_EgoAutoCast.cs" />
     <Compile Include="Patch\Patch_Pawn_AbilityTracker_AbilitiesTick_EgoAutoCast.cs" />
     <Compile Include="Patch\Patch_EquipmentUtility_CanEquip_EgoRequirements.cs" />
-    <Compile Include="Patch\FourColorHitRuleHelper.cs" />
+    <Compile Include="Damage\LCHitMode.cs" />
+    <Compile Include="Damage\LCHitReport.cs" />
+    <Compile Include="Damage\LCCombatAccuracy.cs" />
     <Compile Include="Patch\Patch_ShotReport_HitReportFor_FourColor.cs" />
+    <Compile Include="Patch\Patch_Projectile_ImpactSomething_FourColor.cs" />
+    <Compile Include="Patch\Patch_TooltipUtility_ShotCalculationTipString.cs" />
     <Compile Include="Patch\Patch_VerbMeleeAttack_GetNonMissChance_FourColor.cs" />
     <Compile Include="Patch\Patch_VerbMeleeAttack_GetDodgeChance_FourColor.cs" />
     <Compile Include="Patch\Patch_LCEntityUnifiedHealth.cs" />

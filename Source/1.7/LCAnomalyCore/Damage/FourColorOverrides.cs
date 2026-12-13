@@ -57,6 +57,7 @@ namespace LCAnomalyCore.Damage
         public struct ResolvedRaceProfile
         {
             public FourColorTargetKind targetKind;
+            public int hitRiskLevel;
             public float red;
             public float white;
             public float black;
@@ -444,6 +445,7 @@ namespace LCAnomalyCore.Damage
                 raceCache[def] = new ResolvedRaceProfile
                 {
                     targetKind = ov.targetKind,
+                    hitRiskLevel = ov.hitRiskLevel,
                     red = Mathf.Max(0f, ov.red),
                     white = Mathf.Max(0f, ov.white),
                     black = Mathf.Max(0f, ov.black),
@@ -791,6 +793,9 @@ namespace LCAnomalyCore.Damage
         }
 
         public static void SetRaceOverride(ThingDef def, FourColorTargetKind targetKind, float red, float white, float black, float pale)
+            => SetRaceOverride(def, targetKind, red, white, black, pale, null);
+
+        public static void SetRaceOverride(ThingDef def, FourColorTargetKind targetKind, float red, float white, float black, float pale, int? hitRiskLevel)
         {
             Setting_LCAnomalyCore settings = Setting_LCAnomalyCore_Main.Settings;
             if (def == null || settings == null)
@@ -800,6 +805,8 @@ namespace LCAnomalyCore.Damage
 
             FourColorRaceOverride entry = settings.GetOrCreateRaceOverride(def.defName);
             entry.targetKind = targetKind;
+            if (hitRiskLevel.HasValue)
+                entry.hitRiskLevel = Mathf.Clamp(hitRiskLevel.Value, 0, 5);
             entry.red = Mathf.Clamp(red, 0f, 5f);
             entry.white = Mathf.Clamp(white, 0f, 5f);
             entry.black = Mathf.Clamp(black, 0f, 5f);
