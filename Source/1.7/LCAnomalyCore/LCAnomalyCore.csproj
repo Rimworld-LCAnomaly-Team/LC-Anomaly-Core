@@ -252,6 +252,8 @@
     <Compile Include="Util\GraphicUtil.cs" />
     <Compile Include="Util\HealthUtil.cs" />
     <Compile Include="Util\LabelDrawerUtil.cs" />
+    <Compile Include="Util\EgoResonanceProfile.cs" />
+    <Compile Include="Util\EgoSetResonanceUtility.cs" />
     <Compile Include="Util\LCEntityHealthUtility.cs" />
     <Compile Include="Util\LogUtil.cs" />
     <Compile Include="Util\EManagerBulletType.cs" />

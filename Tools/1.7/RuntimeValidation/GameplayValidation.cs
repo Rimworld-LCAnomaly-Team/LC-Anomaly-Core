@@ -1879,6 +1879,7 @@ public static class GameplayValidation
         ValidateRoomContainment(map);
         ValidateAbnormalityExtraction(map);
         ValidateDirection145(map);
+        ValidateExpansion135(map);
     }
 
     public static void CheckReload(Map map)
@@ -6486,5 +6487,219 @@ public static class GameplayValidation
         }
 
         Log.Message("[LC17 Validation] GAMEPLAY PASS; Direction145; ui/panic/ego_req/bullet_vfx/codex_locate");
+    }
+
+    private static void ValidateExpansion135(Map map)
+    {
+        GameComponent_LC lc = GameComponent_LC.Instance
+            ?? throw new InvalidOperationException("GameComponent_LC missing in ValidateExpansion135.");
+
+        // 1) T1-T4 Abandoned Branch map generation, warning points & Rot4.North checks (if LC-Anomaly-Story loaded)
+        Type branchCompType = GenTypes.GetTypeInAnyAssembly("LCAnomalyStory.Sites.MapComponent_AbandonedBranchSite");
+        if (branchCompType != null && DefDatabase<SitePartDef>.GetNamedSilentFail("LCStory_AbandonedBranchEntry") != null)
+        {
+            var branchSpecs = new (string SiteDef, int ExpectedWarning, string RelicDef)[]
+            {
+                ("LCStory_AbandonedBranchEntry", 20, "LCStory_BranchMainTerminal"),
+                ("LCStory_DeepBranchRuin", 55, "LCStory_BranchDeepCoreVault"),
+                ("LCStory_SunkenVaultBranch", 85, "LCStory_BranchEgoArmoryVault"),
+                ("LCStory_AbyssalOriginBranch", 100, "LCStory_BranchOriginLightVault")
+            };
+
+            string[] northOnlyBuildings =
+            {
+                "LC_UniversalBench",
+                "EnkephalinGenerator",
+                "EnkephalinGeneratorAdvanced",
+                "EnkephalinGeneratorECO",
+                "LC_ContainmentTerminal",
+                "LCStory_BranchFieldLog"
+            };
+
+            FieldInfo isSiteField = branchCompType.GetField("isAbandonedBranchSite");
+            FieldInfo warningField = branchCompType.GetField("warningPoints");
+            FieldInfo rectField = branchCompType.GetField("facilityRect");
+            MethodInfo validSpawnMethod = branchCompType.GetMethod("GetValidEntranceSpawnCell");
+
+            foreach (var spec in branchSpecs)
+            {
+                SitePartDef partDef = DefDatabase<SitePartDef>.GetNamed(spec.SiteDef, true);
+                if (!TileFinder.TryFindNewSiteTile(out PlanetTile tile, map.Tile, 2, 20))
+                {
+                    throw new InvalidOperationException($"Unable to find world tile for branch site {spec.SiteDef}.");
+                }
+
+                Site site = SiteMaker.MakeSite(partDef, tile, null, ifHostileThenMustRemainHostile: false);
+                Find.WorldObjects.Add(site);
+                Map genMap = null;
+                try
+                {
+                    genMap = MapGenerator.GenerateMap(new IntVec3(150, 1, 150), site, site.MapGeneratorDef, site.ExtraGenStepDefs);
+                    MapComponent branchComp = genMap.GetComponent(branchCompType)
+                        ?? throw new InvalidOperationException($"Missing MapComponent_AbandonedBranchSite on {spec.SiteDef}.");
+
+                    bool isBranch = (bool)(isSiteField?.GetValue(branchComp) ?? false);
+                    int warnPts = (int)(warningField?.GetValue(branchComp) ?? 0);
+                    CellRect fRect = (CellRect)(rectField?.GetValue(branchComp) ?? CellRect.Empty);
+                    IntVec3 spawnCell = (IntVec3)(validSpawnMethod?.Invoke(branchComp, null) ?? IntVec3.Invalid);
+
+                    if (!isBranch || warnPts != spec.ExpectedWarning)
+                    {
+                        throw new InvalidOperationException($"{spec.SiteDef} branch metadata mismatch (isBranch={isBranch}, warning={warnPts}, expected={spec.ExpectedWarning}).");
+                    }
+
+                    if (!spawnCell.IsValid || fRect.Contains(spawnCell))
+                    {
+                        throw new InvalidOperationException($"{spec.SiteDef} entrance spawn {spawnCell} invalid or inside {fRect}.");
+                    }
+
+                    ThingDef relicDef = DefDatabase<ThingDef>.GetNamed(spec.RelicDef, true);
+                    Thing relic = genMap.listerThings.ThingsOfDef(relicDef).FirstOrDefault()
+                        ?? throw new InvalidOperationException($"Missing expected relic {spec.RelicDef} on {spec.SiteDef}.");
+                    if (relic.Rotation != Rot4.North)
+                    {
+                        throw new InvalidOperationException($"Relic {spec.RelicDef} had wrong rotation {relic.Rotation} on {spec.SiteDef}.");
+                    }
+
+                    ThingDef fieldLogDef = DefDatabase<ThingDef>.GetNamed("LCStory_BranchFieldLog", true);
+                    if (!genMap.listerThings.ThingsOfDef(fieldLogDef).Any())
+                    {
+                        throw new InvalidOperationException($"Missing LCStory_BranchFieldLog on {spec.SiteDef}.");
+                    }
+
+                    foreach (string buildingName in northOnlyBuildings)
+                    {
+                        ThingDef bDef = DefDatabase<ThingDef>.GetNamedSilentFail(buildingName);
+                        if (bDef == null) continue;
+                        foreach (Thing b in genMap.listerThings.ThingsOfDef(bDef))
+                        {
+                            if (b.Rotation != Rot4.North)
+                            {
+                                throw new InvalidOperationException($"Non-rotatable building {buildingName} placed upside-down ({b.Rotation}) on {spec.SiteDef}.");
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    Current.Game.CurrentMap = map;
+                    if (genMap != null)
+                    {
+                        Current.Game.DeinitAndRemoveMap(genMap, false);
+                    }
+                    if (!site.Destroyed)
+                    {
+                        Find.WorldObjects.Remove(site);
+                    }
+                    lc.ClearSuppressionRuntimeEffects();
+                    lc.CurWarningPoints = 0;
+                }
+            }
+        }
+
+        // 2) Core Suppression work scramble, damage vulnerability & RedMist/Arbiter boss spawns
+        try
+        {
+            lc.SuppressionWorkScrambled = true;
+            lc.SuppressionWorkScrambleSeed = 2;
+            foreach (EAnomalyWorkType w in Enum.GetValues(typeof(EAnomalyWorkType)))
+            {
+                if (lc.ResolveEffectiveWorkType(w) == w)
+                {
+                    throw new InvalidOperationException($"SuppressionWorkScrambled failed to remap work type {w}.");
+                }
+            }
+
+            Pawn vulnTester = SpawnValidationColonist(map, FindSafePawnCell(map, map.Center));
+            try
+            {
+                DamageInfo probe = new DamageInfo(LCAnomalyCore.Defs.DamageDefOf.LC_RedDamage, 10f);
+                lc.SuppressionVulnerableDamageType = FourColorDamageType.None;
+                lc.SuppressionVulnerabilityFactor = 1f;
+                float baseAmt = DamageUtils.ComputeAdjustedDamage(probe, vulnTester, FourColorDamageType.Red, LCRiskLevel.HE, out _);
+
+                lc.SuppressionVulnerableDamageType = FourColorDamageType.Red;
+                lc.SuppressionVulnerabilityFactor = 1.65f;
+                float ampAmt = DamageUtils.ComputeAdjustedDamage(probe, vulnTester, FourColorDamageType.Red, LCRiskLevel.HE, out _);
+                if (ampAmt < baseAmt * 1.5f)
+                {
+                    throw new InvalidOperationException($"Chesed vulnerability scaling failed (base={baseAmt}, amp={ampAmt}).");
+                }
+            }
+            finally
+            {
+                if (vulnTester.Spawned) vulnTester.DeSpawn();
+                if (!vulnTester.Destroyed) vulnTester.Destroy();
+            }
+
+            Type bossCompType = GenTypes.GetTypeInAnyAssembly("LCAnomalyStory.Bosses.CompSuppressionBoss");
+            foreach (string bossKindName in new[] { "LCStory_Boss_RedMist", "LCStory_Boss_Arbiter" })
+            {
+                PawnKindDef bossKind = DefDatabase<PawnKindDef>.GetNamedSilentFail(bossKindName);
+                if (bossKind == null) continue;
+                Pawn boss = PawnGenerator.GeneratePawn(new PawnGenerationRequest(
+                    bossKind,
+                    Faction.OfAncientsHostile,
+                    PawnGenerationContext.NonPlayer,
+                    map.Tile,
+                    forceGenerateNewPawn: true,
+                    canGeneratePawnRelations: false));
+                try
+                {
+                    GenSpawn.Spawn(boss, FindSafePawnCell(map, map.Center), map);
+                    boss.Drawer.renderer.EnsureGraphicsInitialized();
+                    if (bossCompType != null && boss.AllComps.All(c => !bossCompType.IsInstanceOfType(c)))
+                    {
+                        throw new InvalidOperationException($"Missing CompSuppressionBoss on {bossKindName}.");
+                    }
+                }
+                finally
+                {
+                    if (boss.Spawned) boss.DeSpawn();
+                    if (!boss.Destroyed) boss.Destroy();
+                }
+            }
+        }
+        finally
+        {
+            lc.ClearSuppressionRuntimeEffects();
+        }
+
+        // 3) E.G.O 3-piece Set Resonance verification
+        ThingDef ntWeaponDef = DefDatabase<ThingDef>.GetNamedSilentFail("EgoWeapon_NothingThere");
+        ThingDef ntSuitDef = DefDatabase<ThingDef>.GetNamedSilentFail("Apparel_NothingThereSuit");
+        ThingDef ntGiftDef = DefDatabase<ThingDef>.GetNamedSilentFail("Accessory_NothingThere");
+        if (ntWeaponDef != null && ntSuitDef != null && ntGiftDef != null)
+        {
+            Pawn setTester = SpawnValidationColonist(map, FindSafePawnCell(map, map.Center));
+            try
+            {
+                setTester.equipment?.DestroyAllEquipment();
+                setTester.apparel?.DestroyAll();
+                if (ThingMaker.MakeThing(ntWeaponDef) is ThingWithComps w)
+                    setTester.equipment?.AddEquipment(w);
+                if (ThingMaker.MakeThing(ntSuitDef) is Apparel s)
+                    setTester.apparel?.Wear(s, dropReplacedApparel: false, locked: false);
+                if (ThingMaker.MakeThing(ntGiftDef) is Apparel g)
+                    setTester.apparel?.Wear(g, dropReplacedApparel: false, locked: false);
+
+                EgoResonanceProfile profile = EgoSetResonanceUtility.Evaluate(setTester);
+                if (profile.Tier != 3
+                    || profile.SetKey != "NothingThere"
+                    || profile.OutgoingDamageMultiplier <= 1.15f
+                    || profile.IncomingDamageFactor >= 0.90f)
+                {
+                    throw new InvalidOperationException(
+                        $"Expected 3-piece NothingThere resonance, got tier={profile.Tier}, key={profile.SetKey}, out={profile.OutgoingDamageMultiplier}, in={profile.IncomingDamageFactor}.");
+                }
+            }
+            finally
+            {
+                if (setTester.Spawned) setTester.DeSpawn();
+                if (!setTester.Destroyed) setTester.Destroy();
+            }
+        }
+
+        Log.Message("[LC17 Validation] GAMEPLAY PASS; Expansion135; branches_t1_t4/suppression_bosses/ego_resonance");
     }
 }

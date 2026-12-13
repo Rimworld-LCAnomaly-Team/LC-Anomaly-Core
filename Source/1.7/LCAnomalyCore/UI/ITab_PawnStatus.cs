@@ -49,7 +49,7 @@ namespace LCAnomalyCore.UI
         /// <summary>初始化 <c>ITab_PawnStatus</c> 类的新实例。</summary>
         public ITab_PawnStatus()
         {
-            size = new Vector2(Mathf.Min(360f, Verse.UI.screenWidth), 392f);
+            size = new Vector2(Mathf.Min(360f, Verse.UI.screenWidth), 426f);
             labelKey = "LC_TabPawnStatusContents";
         }
 
@@ -207,6 +207,9 @@ namespace LCAnomalyCore.UI
                 Text.Anchor = TextAnchor.MiddleLeft;
                 GUI.color = new Color(0.84f, 0.88f, 0.94f);
                 Widgets.LabelFit(giftRect.ContractedBy(6f, 0f), "LC_ITab_PawnStatus_GiftsCount".Translate(giftCount));
+                y += 26f;
+
+                DrawResonanceRow(new Rect(rect.x, y, rect.width, 26f), pawn);
             }
             finally
             {
@@ -275,6 +278,57 @@ namespace LCAnomalyCore.UI
                 GUI.color = ColoredText.SubtleGrayColor;
                 Widgets.Label(new Rect(rect.x + 70f, rect.y, rect.width - 76f, rect.height), "-");
             }
+            GUI.color = Color.white;
+        }
+
+        private static void DrawResonanceRow(Rect rect, Pawn pawn)
+        {
+            EgoResonanceProfile profile = EgoSetResonanceUtility.Evaluate(pawn);
+            bool active = profile.IsActive;
+            Color accent = !active
+                ? BorderSubtle
+                : (profile.Tier >= 3 ? GoldAccent : new Color(0.42f, 0.85f, 0.96f, 1f));
+
+            Widgets.DrawBoxSolidWithOutline(
+                rect,
+                active ? new Color(0.12f, 0.14f, 0.18f, 0.95f) : CardBg,
+                accent);
+
+            Text.Font = GameFont.Tiny;
+            Text.Anchor = TextAnchor.MiddleLeft;
+            GUI.color = active ? accent : ColoredText.SubtleGrayColor;
+
+            if (!active)
+            {
+                Widgets.LabelFit(rect.ContractedBy(6f, 0f), "LC_EgoResonance_None".Translate());
+            }
+            else
+            {
+                int outPct = Mathf.RoundToInt((profile.OutgoingDamageMultiplier - 1f) * 100f);
+                int inPct = Mathf.RoundToInt((1f - profile.IncomingDamageFactor) * 100f);
+                int movePct = Mathf.RoundToInt(profile.MoveSpeedOffset * 100f);
+                int workPct = Mathf.RoundToInt(profile.WorkSpeedOffset * 100f);
+
+                ThingDef codexTarget = DefDatabase<ThingDef>.GetNamedSilentFail(profile.SetKey);
+                string setTitle = codexTarget != null ? codexTarget.LabelCap.ToString() : profile.SetKey;
+                string line = "LC_EgoResonance_Active".Translate(profile.Tier, setTitle, outPct, inPct);
+                Widgets.LabelFit(rect.ContractedBy(6f, 0f), line);
+
+                string sigText = profile.Tier >= 3 && !string.IsNullOrEmpty(profile.SignatureKey)
+                    ? profile.SignatureKey.Translate().ToString()
+                    : "LC_EgoResonance_Sig_None".Translate().ToString();
+                string tip = "LC_EgoResonance_Tooltip".Translate(
+                    setTitle,
+                    profile.Tier,
+                    profile.RiskLevel.ToString(),
+                    outPct,
+                    inPct,
+                    movePct,
+                    workPct,
+                    sigText);
+                TooltipHandler.TipRegion(rect, tip);
+            }
+
             GUI.color = Color.white;
         }
 

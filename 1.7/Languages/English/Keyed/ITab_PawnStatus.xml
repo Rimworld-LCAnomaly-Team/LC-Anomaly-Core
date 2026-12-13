@@ -16,5 +16,17 @@
   <LC_ITab_PawnStatus_WeaponLabel>Weapon</LC_ITab_PawnStatus_WeaponLabel>
   <LC_ITab_PawnStatus_SuitLabel>Suit</LC_ITab_PawnStatus_SuitLabel>
   <LC_ITab_PawnStatus_GiftsCount>E.G.O Gifts Equipped: {0}</LC_ITab_PawnStatus_GiftsCount>
+  <LC_EgoResonance_None>Set Resonance: Inactive (2+ matching pieces required)</LC_EgoResonance_None>
+  <LC_EgoResonance_Active>Resonance [{0}/3]: {1} (+{2}% DMG / -{3}% Taken)</LC_EgoResonance_Active>
+  <LC_EgoResonance_Tooltip>Set: {0} ({1}/3 pieces, {2})\n· Four-color Damage +{3}%\n· Incoming Four-color Damage -{4}%\n· Move Speed +{5}% / Work Speed +{6}%\n· 3-Piece Signature: {7}</LC_EgoResonance_Tooltip>
+  <LC_EgoResonance_Sig_None>Requires full 3-piece matching loadout</LC_EgoResonance_Sig_None>
+  <LC_EgoResonance_Sig_NothingThere>Mimicry Siphon (Heals wearer injuries on hit)</LC_EgoResonance_Sig_NothingThere>
+  <LC_EgoResonance_Sig_JudgementBird>Justitia Verdict (Bonus 10% Pale follow-up damage)</LC_EgoResonance_Sig_JudgementBird>
+  <LC_EgoResonance_Sig_BigBird>Lamp Stagger (Briefly staggers struck targets)</LC_EgoResonance_Sig_BigBird>
+  <LC_EgoResonance_Sig_BurrowingHeaven>Piercing Gaze (Bonus 12% Cut bleed damage)</LC_EgoResonance_Sig_BurrowingHeaven>
+  <LC_EgoResonance_Sig_DerFreischutz>Seventh Magic Bullet (Black AoE surge every 7th hit)</LC_EgoResonance_Sig_DerFreischutz>
+  <LC_EgoResonance_Sig_LittleRed>Bloody Execution (+25% Red execute damage below 50% HP)</LC_EgoResonance_Sig_LittleRed>
+  <LC_EgoResonance_Sig_Funeral>Solemn Lament (Bonus 10% mental damage on hit)</LC_EgoResonance_Sig_Funeral>
+  <LC_EgoResonance_Sig_Generic>Harmonic Poise (Periodically calms wearer mental damage on hit)</LC_EgoResonance_Sig_Generic>
 
 </LanguageData>

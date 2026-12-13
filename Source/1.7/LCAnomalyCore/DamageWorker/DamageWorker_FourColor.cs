@@ -60,7 +60,10 @@ namespace LCAnomalyCore.DamageWorker
             }
 
             if (hitMap != null && adjustedAmount > 0f)
+            {
                 DamageUtils.SpawnFourColorHitIndicator(extension.damageType, hitPos, hitMap, adjustedAmount, effectiveResistance);
+                EgoSetResonanceUtility.TriggerPostHitResonanceEffect(dinfo, victim, adjustedAmount, hitMap, hitPos);
+            }
 
             return result;
         }

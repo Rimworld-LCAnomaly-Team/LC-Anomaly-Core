@@ -80,6 +80,8 @@ namespace LCAnomalyCore.Hediffs
                 DepartmentCoreUtility.ApplyDepartmentStatModifiers(dept.Value, offsets, factors);
             }
 
+            Util.EgoSetResonanceUtility.ApplyResonanceStatModifiers(pawn, offsets, factors);
+
             curStage.statOffsets = offsets;
             curStage.statFactors = factors;
         }

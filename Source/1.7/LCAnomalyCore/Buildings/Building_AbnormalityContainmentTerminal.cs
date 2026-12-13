@@ -673,7 +673,10 @@ namespace LCAnomalyCore.Buildings
 
             isStudySessionActive = true;
             lastStudyActivityTick = Find.TickManager?.TicksGame ?? 0;
-            bool success = cachedEntity.Notify_StudyInterval(studier, CurWorkType);
+            EAnomalyWorkType effectiveWork = GameComponent.GameComponent_LC.Instance != null
+                ? GameComponent.GameComponent_LC.Instance.ResolveEffectiveWorkType(CurWorkType)
+                : CurWorkType;
+            bool success = cachedEntity.Notify_StudyInterval(studier, effectiveWork);
             if (cachedEntity.PeBoxComp != null)
             {
                 activeSessionMaxBoxes = Mathf.Max(activeSessionMaxBoxes, cachedEntity.PeBoxComp.Props.amountProdueMax);

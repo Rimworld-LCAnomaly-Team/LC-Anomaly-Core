@@ -16,5 +16,17 @@
   <LC_ITab_PawnStatus_WeaponLabel>E.G.O 武器</LC_ITab_PawnStatus_WeaponLabel>
   <LC_ITab_PawnStatus_SuitLabel>E.G.O 护甲</LC_ITab_PawnStatus_SuitLabel>
   <LC_ITab_PawnStatus_GiftsCount>已佩戴 E.G.O 饰品：{0} 件</LC_ITab_PawnStatus_GiftsCount>
+  <LC_EgoResonance_None>套装共鸣：未激活（需同名 E.G.O 装备 ≥2 件）</LC_EgoResonance_None>
+  <LC_EgoResonance_Active>套装共鸣 [{0}/3]：{1}（攻+{2}% / 伤-{3}%）</LC_EgoResonance_Active>
+  <LC_EgoResonance_Tooltip>套装：{0}（{1}/3 件，最高 {2} 级）\n· 四色伤害输出 +{3}%\n· 所受四色伤害 -{4}%\n· 移动速度 +{5}% / 全局工作速度 +{6}%\n· 3 件专属效果：{7}</LC_EgoResonance_Tooltip>
+  <LC_EgoResonance_Sig_None>需集齐 3 件同名武装激活</LC_EgoResonance_Sig_None>
+  <LC_EgoResonance_Sig_NothingThere>拟态吸血（命中按四色伤害回复自身伤势）</LC_EgoResonance_Sig_NothingThere>
+  <LC_EgoResonance_Sig_JudgementBird>天平余晖（命中附带额外 10% 苍白审判伤害）</LC_EgoResonance_Sig_JudgementBird>
+  <LC_EgoResonance_Sig_BigBird>长眠提灯（命中震慑目标并使其短暂踉跄）</LC_EgoResonance_Sig_BigBird>
+  <LC_EgoResonance_Sig_BurrowingHeaven>穿刺棘枝（命中追加额外 12% 切割流血伤害）</LC_EgoResonance_Sig_BurrowingHeaven>
+  <LC_EgoResonance_Sig_DerFreischutz>第七魔弹（每 7 次命中引爆黑伤魔弹冲击波）</LC_EgoResonance_Sig_DerFreischutz>
+  <LC_EgoResonance_Sig_LittleRed>狩猎处决（对半血以下目标追加 25% 红伤处决）</LC_EgoResonance_Sig_LittleRed>
+  <LC_EgoResonance_Sig_Funeral>亡蝶悼词（命中额外追加 10% 精神瓦解伤害）</LC_EgoResonance_Sig_Funeral>
+  <LC_EgoResonance_Sig_Generic>同调护心（攻击命中时周期性安抚精神损伤）</LC_EgoResonance_Sig_Generic>
 
 </LanguageData>

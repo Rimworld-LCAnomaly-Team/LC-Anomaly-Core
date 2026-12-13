@@ -239,14 +239,22 @@ namespace LCAnomalyCore.UI
                     indiPe = saved.IndiPeBoxAmount;
                 }
 
-                string thresholdText = peComp != null
-                    ? "LC_WorkPreview_HeaderStats".Translate(
-                        qText,
-                        indiPe,
-                        peComp.Props.amountProdueRangeNormal.min,
-                        peComp.Props.amountProdueRangeNormal.max,
-                        peComp.Props.amountProdueMax)
-                    : string.Empty;
+                string thresholdText;
+                if (GameComponent_LC.Instance?.SuppressionHideTelemetry == true)
+                {
+                    thresholdText = "QLIPHOTH ??  ·  PE ??-?? / ??";
+                }
+                else
+                {
+                    thresholdText = peComp != null
+                        ? "LC_WorkPreview_HeaderStats".Translate(
+                            qText,
+                            indiPe,
+                            peComp.Props.amountProdueRangeNormal.min,
+                            peComp.Props.amountProdueRangeNormal.max,
+                            peComp.Props.amountProdueMax)
+                        : string.Empty;
+                }
 
                 Text.Anchor = TextAnchor.MiddleRight;
                 GUI.color = new Color(0.65f, 0.92f, 0.78f);
@@ -407,9 +415,10 @@ namespace LCAnomalyCore.UI
             GUI.color = new Color(0.76f, 0.80f, 0.86f);
             Widgets.LabelFit(new Rect(textX, rect.y + 30f, textW, 18f), virtueLabel);
 
-            // Bottom area: Success Rate Progress Bar + Numeric/Tier label (optionally masked until Codex unlocked)
+            // Bottom area: Success Rate Progress Bar + Numeric/Tier label (optionally masked until Codex unlocked or during Yesod distortion)
             CompPawnStatus previewStatus = previewEmployee?.GetComp<CompPawnStatus>();
             bool maskWorkIntel = IsWorkIntelMasked();
+            bool hideTelemetry = GameComponent_LC.Instance?.SuppressionHideTelemetry == true;
             if (maskWorkIntel)
             {
                 Rect lockedRow = new Rect(rect.x + 12f, rect.yMax - 42f, rect.width - 24f, 18f);
@@ -420,6 +429,21 @@ namespace LCAnomalyCore.UI
 
                 Rect barOuter = new Rect(rect.x + 12f, rect.yMax - 22f, rect.width - 24f, 12f);
                 Widgets.DrawBoxSolidWithOutline(barOuter, new Color(0.05f, 0.06f, 0.08f, 0.95f), new Color(0.45f, 0.34f, 0.16f));
+            }
+            else if (hideTelemetry && abnormality != null && previewStatus != null)
+            {
+                Rect labelRect = new Rect(rect.x + 12f, rect.yMax - 42f, rect.width - 24f, 18f);
+                Text.Font = GameFont.Tiny;
+                Text.Anchor = TextAnchor.MiddleLeft;
+                GUI.color = new Color(0.72f, 0.76f, 0.82f);
+                Widgets.LabelFit(new Rect(labelRect.x, labelRect.y, 88f, 18f), "LC_WorkPreview_SuccessRateLabel".Translate());
+
+                Text.Anchor = TextAnchor.MiddleRight;
+                GUI.color = new Color(0.70f, 0.56f, 0.96f);
+                Widgets.LabelFit(new Rect(labelRect.x + 84f, labelRect.y, labelRect.width - 84f, 18f), "REDACTED · ??%");
+
+                Rect barOuter = new Rect(rect.x + 12f, rect.yMax - 22f, rect.width - 24f, 12f);
+                Widgets.DrawBoxSolidWithOutline(barOuter, new Color(0.05f, 0.06f, 0.08f, 0.95f), new Color(0.55f, 0.36f, 0.82f));
             }
             else if (abnormality != null && previewStatus != null)
             {

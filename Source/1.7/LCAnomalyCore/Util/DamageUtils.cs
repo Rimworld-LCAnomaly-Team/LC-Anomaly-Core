@@ -166,8 +166,20 @@ namespace LCAnomalyCore.Util
 
             float globalScale = Mathf.Clamp(Setting_LCAnomalyCore_Main.Settings?.FourColorGlobalDamageScale ?? 1f, 0.25f, 3f);
             float levelFactor = GetDamageLevelFactor((int)attackLevel, defenseLevel);
+            float setAttackFactor = EgoSetResonanceUtility.GetOutgoingDamageMultiplier(dinfo.Instigator as Pawn, dinfo.Weapon);
+            float setDefenseFactor = EgoSetResonanceUtility.GetIncomingDamageFactor(victim as Pawn);
+            float suppressionVulnFactor = 1f;
+            GameComponent.GameComponent_LC lcGame = GameComponent.GameComponent_LC.Instance;
+            if (lcGame != null
+                && lcGame.SuppressionVulnerableDamageType == damageType
+                && lcGame.SuppressionVulnerabilityFactor > 1.01f
+                && victim is Pawn playerVictim
+                && playerVictim.Faction == Faction.OfPlayer)
+            {
+                suppressionVulnFactor = lcGame.SuppressionVulnerabilityFactor;
+            }
             effectiveResistance = Mathf.Max(0f, resistance * raceResistance);
-            return Mathf.Max(0f, dinfo.Amount * Mathf.Max(0f, weaponMultiplier) * weaponQualityFactor * weaponBlessingFactor * effectiveResistance * levelFactor * globalScale);
+            return Mathf.Max(0f, dinfo.Amount * Mathf.Max(0f, weaponMultiplier) * weaponQualityFactor * weaponBlessingFactor * setAttackFactor * setDefenseFactor * suppressionVulnFactor * effectiveResistance * levelFactor * globalScale);
         }
 
         /// <summary>将有效抗性倍率归类为脑叶公司标准抗性等级标签。</summary>

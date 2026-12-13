@@ -83,6 +83,56 @@ namespace LCAnomalyCore.GameComponent
             set => suppressionHealLocked = value;
         }
 
+        /// <summary>当前是否处于控制部核心抑制的工作指令扰乱期间。</summary>
+        public bool SuppressionWorkScrambled { get; set; }
+
+        /// <summary>控制部工作指令扰乱轮换种子（由抑制效果定期轮替）。</summary>
+        public int SuppressionWorkScrambleSeed { get; set; }
+
+        /// <summary>福利部或终局考核激活的周期性四色脆弱属性。</summary>
+        public Damage.FourColorDamageType SuppressionVulnerableDamageType { get; set; } = Damage.FourColorDamageType.None;
+
+        /// <summary>周期性四色脆弱倍率（1 表示未启用）。</summary>
+        public float SuppressionVulnerabilityFactor { get; set; } = 1f;
+
+        /// <summary>是否隐藏情报遥测（情报部核心抑制期间生效）。</summary>
+        public bool SuppressionHideTelemetry { get; set; }
+
+        /// <summary>是否激活记录部时序戒律（禁止随意暂停惩罚）。</summary>
+        public bool SuppressionTimeLockActive { get; set; }
+
+        /// <summary>当前核心抑制全屏滤镜样式键（如 Yesod/Netzach/Malkuth/Chesed/Hokma/Gebura/Binah/Tiphereth）。</summary>
+        public string ActiveSuppressionOverlayKind { get; set; }
+
+        /// <summary>当前核心抑制 HUD 提示文本。</summary>
+        public string ActiveSuppressionBannerText { get; set; }
+
+        /// <summary>按当前控制部核心抑制状态解析实际执行的工作类型（开启扰乱时始终映射到另一个工作）。</summary>
+        public Util.EAnomalyWorkType ResolveEffectiveWorkType(Util.EAnomalyWorkType displayed)
+        {
+            if (!SuppressionWorkScrambled)
+            {
+                return displayed;
+            }
+
+            int offset = 1 + (System.Math.Abs(SuppressionWorkScrambleSeed) % 3);
+            return (Util.EAnomalyWorkType)(((int)displayed + offset) % 4);
+        }
+
+        /// <summary>清除所有非持久化核心抑制运行时特效标记。</summary>
+        public void ClearSuppressionRuntimeEffects()
+        {
+            suppressionHealLocked = false;
+            SuppressionWorkScrambled = false;
+            SuppressionWorkScrambleSeed = 0;
+            SuppressionVulnerableDamageType = Damage.FourColorDamageType.None;
+            SuppressionVulnerabilityFactor = 1f;
+            SuppressionHideTelemetry = false;
+            SuppressionTimeLockActive = false;
+            ActiveSuppressionOverlayKind = null;
+            ActiveSuppressionBannerText = null;
+        }
+
         /// <summary>已完成的核心抑制数量。</summary>
         public int CompletedCoreSuppressionCount => completedCoreSuppressions?.Count ?? 0;
 
@@ -488,6 +538,8 @@ namespace LCAnomalyCore.GameComponent
         public override void StartedNewGame()
         {
             base.StartedNewGame();
+            ClearSuppressionRuntimeEffects();
+            Util.EgoSetResonanceUtility.ClearRuntimeCaches();
             Render.Weapon.EgoWeaponAnimationManager.ClearAll();
         }
 
@@ -495,6 +547,8 @@ namespace LCAnomalyCore.GameComponent
         public override void LoadedGame()
         {
             base.LoadedGame();
+            ClearSuppressionRuntimeEffects();
+            Util.EgoSetResonanceUtility.ClearRuntimeCaches();
             Render.Weapon.EgoWeaponAnimationManager.ClearAll();
         }
 
