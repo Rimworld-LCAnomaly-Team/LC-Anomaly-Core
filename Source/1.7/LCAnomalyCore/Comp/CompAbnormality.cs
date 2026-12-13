@@ -320,40 +320,42 @@ namespace LCAnomalyCore.Comp
             OnAnyAbnormalityEscaped?.Invoke(this);
         }
 
-        /// <summary>
-        /// 被研究后执行的操作
-        /// </summary>
+        private bool resolvingInterruptedStudy;
+        internal int CurrentWorkPe => PeBoxProducedTemp;
+        internal int CurrentWorkNe => NeBoxProducedTemp;
+
+        /// <summary>中断时保留已发生的工作收益与风险，不计入完成次数或熔毁进度。</summary>
         public virtual void Notify_Studied(Pawn studier, bool interrupted = false)
         {
-            //优秀
-            if (PeBoxComp == null)
+            resolvingInterruptedStudy = interrupted;
+            try
             {
+                if (PeBoxComp == null) return;
+
+                LC_StudyResult result;
+                if (PeBoxProducedTemp > PeBoxComp.Props.amountProdueRangeNormal.max)
+                {
+                    result = LC_StudyResult.Good;
+                    StudyEvent_Good(studier);
+                }
+                else if (PeBoxProducedTemp < PeBoxComp.Props.amountProdueRangeNormal.min)
+                {
+                    result = LC_StudyResult.Bad;
+                    StudyEvent_Bad(studier);
+                }
+                else
+                {
+                    result = LC_StudyResult.Normal;
+                    StudyEvent_Normal(studier);
+                }
+                if (!interrupted) HoldingPlaformTargetComp?.BoundTerminal?.Notify_StudyFinished(result);
+            }
+            finally
+            {
+                resolvingInterruptedStudy = false;
                 PeBoxProducedTemp = 0;
                 NeBoxProducedTemp = 0;
-                return;
             }
-
-            if (PeBoxProducedTemp > PeBoxComp.Props.amountProdueRangeNormal.max)
-            {
-                StudyEvent_Good(studier);
-                HoldingPlaformTargetComp?.BoundTerminal?.Notify_StudyFinished(LC_StudyResult.Good);
-            }
-            //差
-            else if (PeBoxProducedTemp < PeBoxComp.Props.amountProdueRangeNormal.min)
-            {
-                StudyEvent_Bad(studier);
-                HoldingPlaformTargetComp?.BoundTerminal?.Notify_StudyFinished(LC_StudyResult.Bad);
-            }
-            //良好
-            else
-            {
-                StudyEvent_Normal(studier);
-                HoldingPlaformTargetComp?.BoundTerminal?.Notify_StudyFinished(LC_StudyResult.Normal);
-            }
-
-            //清空缓存数量
-            PeBoxProducedTemp = 0;
-            NeBoxProducedTemp = 0;
         }
 
         /// <summary>
@@ -413,7 +415,7 @@ namespace LCAnomalyCore.Comp
             AccessoryableComp?.CheckGiveAccessory(studier);
 
             QliphothCountCurrent++;
-            OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Good);
+            if (!resolvingInterruptedStudy) OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Good);
         }
 
         /// <summary>
@@ -431,7 +433,7 @@ namespace LCAnomalyCore.Comp
             PeBoxComp?.CheckSpawnPeBox(studier, peBoxAmount);
             StudyUtil.DoStudyResultEffect(studier, (Pawn)parent, LC_StudyResult.Normal);
             AccessoryableComp?.CheckGiveAccessory(studier);
-            OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Normal);
+            if (!resolvingInterruptedStudy) OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Normal);
         }
 
         /// <summary>
@@ -445,7 +447,7 @@ namespace LCAnomalyCore.Comp
             AccessoryableComp?.CheckGiveAccessory(studier);
 
             QliphothCountCurrent--;
-            OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Bad);
+            if (!resolvingInterruptedStudy) OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Bad);
         }
 
         /// <summary>

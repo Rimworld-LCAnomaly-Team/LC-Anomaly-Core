@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -8,68 +7,6 @@ using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Util;
 
 namespace LC17Validation;
-
-[StaticConstructorOnStartup]
-public static class Startup
-{
-    public static bool Enabled => Environment.GetEnvironmentVariable("LC17_RUNTIME_TEST") == "1";
-    public static bool IsSeries(Def def) => def.modContentPack != null &&
-        (def.modContentPack.PackageId.ToLowerInvariant().StartsWith("darthcy.lc.") ||
-         def.modContentPack.PackageId == "lcanomaly.animationstudio");
-
-    static Startup()
-    {
-        if (!Enabled) return;
-        LongEventHandler.ExecuteWhenFinished(() =>
-        {
-            try
-            {
-                string profile = Environment.GetEnvironmentVariable("LC17_DLC_PROFILE");
-                if (profile != null && ModsConfig.AnomalyActive != (profile == "All"))
-                    throw new InvalidOperationException("Unexpected Anomaly state for profile " + profile);
-                Log.Message("[LC17 Validation] Profile=" + profile + "; AnomalyActive=" + ModsConfig.AnomalyActive);
-                var report = new StringBuilder();
-                foreach (string method in new[] { "AppendGeneralLoadErrors", "AppendDefInjectionsLoadErros" })
-                    typeof(LanguageReportGenerator).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)
-                        ?.Invoke(null, new object[] { report });
-                File.WriteAllText(Path.Combine(GenFilePaths.SaveDataFolderPath, "translation-errors.txt"), report.ToString());
-                foreach (var def in DefDatabase<ThingDef>.AllDefsListForReading.Where(IsSeries))
-                {
-                    foreach (string error in def.ConfigErrors())
-                        Log.Error("[LC17 Validation] Config " + def.defName + ": " + error);
-                    if (def.race != null && !def.race.Humanlike && !def.race.IsMechanoid && def.race.trainability == null)
-                        Log.Error("[LC17 Validation] Missing trainability on " + def.defName);
-                }
-                Log.Message("[LC17 Validation] Def validation complete.");
-                if (Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "startup") return;
-                if (Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "load")
-                {
-                    GameDataSaveLoader.LoadGame("LC17_Validation");
-                    return;
-                }
-                LongEventHandler.QueueLongEvent(() =>
-                {
-                    Current.ProgramState = ProgramState.Entry;
-                    Game.ClearCaches();
-                    Current.Game = new Game { InitData = new GameInitData(), Scenario = ScenarioDefOf.Crashlanded.scenario };
-                    Find.Scenario.PreConfigure();
-                    Current.Game.storyteller = new Storyteller(StorytellerDefOf.Cassandra, DifficultyDefOf.Rough);
-                    // A fixed small world avoids unrelated NPC-leader generation failures in the 1.7 beta.
-                    var factions = DefDatabase<FactionDef>.AllDefsListForReading
-                        .Where(f => f.requiredCountAtGameStart > 0 && (f.isPlayer || f.hidden)).ToList();
-                    Current.Game.World = WorldGenerator.GenerateWorld(0.05f, "LC-Standalone-1.7", OverallRainfall.Normal,
-                        OverallTemperature.Normal, OverallPopulation.Normal, LandmarkDensity.Normal, factions);
-                    Find.GameInitData.ChooseRandomStartingTile();
-                    Find.GameInitData.mapSize = 150;
-                    if (ModsConfig.IdeologyActive) Find.Scenario.PostIdeoChosen();
-                    Find.GameInitData.PrepForMapGen();
-                    Find.Scenario.PreMapGenerate();
-                }, "Play", "GeneratingMap", true, null);
-            }
-            catch (Exception e) { Log.Error("[LC17 Validation] Startup failed: " + e); }
-        });
-    }
-}
 
 public class ValidationComponent : GameComponent
 {
@@ -101,6 +38,7 @@ public class ValidationComponent : GameComponent
             {
                 Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
                 for (int i = 0; i < 120; i++) Find.TickManager.DoSingleTick();
+                GameplayValidation.CheckInterruptedJobs(Find.CurrentMap);
                 GameplayValidation.CheckReload(Find.CurrentMap);
                 Log.Message("[LC17 Validation] SAVE LOAD PASS; pawns=" + Find.CurrentMap.mapPawns.AllPawnsSpawned.Count);
                 return;
@@ -132,6 +70,8 @@ public class ValidationComponent : GameComponent
             GenSpawn.Spawn(testWorker, CellFinder.RandomClosewalkCellNear(spawnCenter, map, 5), map);
             var employee = testWorker.GetComp<CompPawnStatus>();
             if (employee == null) throw new InvalidOperationException("Employee status component is missing.");
+            var renderCheck = new AnimationValidation();
+            renderCheck.Check(testWorker);
             foreach (var kind in DefDatabase<PawnKindDef>.AllDefsListForReading.Where(Startup.IsSeries).ToList())
             {
                 try
@@ -141,6 +81,7 @@ public class ValidationComponent : GameComponent
                     GenSpawn.Spawn(pawn, cell, map);
                     pawn.Drawer.renderer.EnsureGraphicsInitialized();
                     pawn.Drawer.renderer.RenderPawnAt(pawn.DrawPos);
+                    renderCheck.Check(pawn);
                     pawn.GetGizmos().ToList();
                     var abnormality = pawn.GetComp<CompAbnormality>();
                     if (abnormality != null)
@@ -160,6 +101,7 @@ public class ValidationComponent : GameComponent
                 }
                 catch (Exception e) { Log.Error("[LC17 Validation] Pawn " + kind.defName + ": " + e); }
             }
+            renderCheck.Finish();
             foreach (var def in DefDatabase<ThingDef>.AllDefsListForReading.Where(Startup.IsSeries)
                 .Where(d => (d.category == ThingCategory.Item || d.category == ThingCategory.Building) &&
                     !typeof(Corpse).IsAssignableFrom(d.thingClass)).ToList())
@@ -181,6 +123,7 @@ public class ValidationComponent : GameComponent
             ValidateFourColorInfoStats(testWorker);
             LCAnomalyCore.Singleton.LCCanvasSingleton.Instance.ShowWarningUI(MusicUtils.EWarningLevel.Third);
             for (int i = 0; i < 120; i++) Find.TickManager.DoSingleTick();
+            GameplayValidation.PrepareJobReload(map);
             GameDataSaveLoader.SaveGame("LC17_Validation");
             Log.Message("[LC17 Validation] MAP PASS; pawns=" + pawns + "; things=" + things);
         }

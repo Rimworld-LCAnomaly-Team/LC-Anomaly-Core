@@ -30,6 +30,15 @@ public static class GameplayValidation
     private static readonly Dictionary<Building_AbnormalityContainmentTerminal, CellRect> TestContainmentRoomRects =
         new Dictionary<Building_AbnormalityContainmentTerminal, CellRect>();
 
+    // 1.7 会异步读取 Pawn 和门。测试在两个游戏 tick 之间直接拆房、销毁目标前先等待在途计算。
+    private static readonly MethodInfo CompletePaths = typeof(PathFinder).GetMethod(
+        "ForceCompleteScheduledJobs", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static void FinishPendingPaths(Map map)
+    {
+        if (map?.pathFinder != null) CompletePaths.Invoke(map.pathFinder, null);
+    }
+
     private static IntVec3 FindSafeBuildingCell(Map map)
     {
         return map.AllCells.First(c =>
@@ -65,6 +74,7 @@ public static class GameplayValidation
         }
 
         Map map = terminal.Map;
+        FinishPendingPaths(map);
         Pawn leftover = terminal.HeldPawn;
         if (!terminal.Destroyed && terminal.Spawned)
         {
@@ -1014,6 +1024,7 @@ public static class GameplayValidation
         if (!egoWeapon.def.SpecialDisplayStats(StatRequest.For(egoWeapon)).Any(s => s.LabelCap == blessingLabel.CapitalizeFirst()))
             throw new InvalidOperationException("InfoCard SpecialDisplayStats missing LC_Stat_WeaponBlessing entry for blessed weapon.");
         CleanupTestContainmentTerminal(promisePlat);
+        blessedWielder.DeSpawn();
 
         // 4. Verify extraction pool settings toggles for all 3 tool eggs
         FieldInfo fFlesh = abnSettings.GetType().GetField("EnableFleshIdol");
@@ -1045,6 +1056,11 @@ public static class GameplayValidation
 
         ValidateBurrowingHeavenTrophyHeads(map);
         ValidateNothingThere(map, abnSettings);
+        GenSpawn.Spawn(blessedWielder, FindFarthestSafeCell(map, minColonistDist: 15), map);
+        blessedWielder.drafter.Drafted = true;
+        blessedWielder.drafter.FireAtWill = false;
+        if (blessedWielder.equipment?.Primary != egoWeapon || !GameComponent_LC.Instance.IsWeaponBlessed(egoWeapon))
+            throw new InvalidOperationException("Blessed weapon lost before save.");
 
         // Save/Load check: keep one enclosed living colonist inside WeCanChangeAnything across save/reload (takes only 120 pre-save + 120 post-load ticks)
         Pawn ironSavedOccupant = PawnGenerator.GeneratePawn(new PawnGenerationRequest(
@@ -1465,6 +1481,13 @@ public static class GameplayValidation
         if (!target1.Destroyed && target1.Spawned) { target1.DeSpawn(); target1.Destroy(); }
         if (!target2.Destroyed && target2.Spawned) { target2.DeSpawn(); target2.Destroy(); }
 
+        // 后续测试会主动破坏收容室、引发混战。暂时移出已装备提取物的同一名员工。
+        var leftoverInjuries = new List<Hediff_Injury>();
+        veteran.health.hediffSet.GetHediffs(ref leftoverInjuries);
+        foreach (Hediff_Injury inj in leftoverInjuries)
+            inj.Heal(1000f);
+        veteran.DeSpawn();
+
         // 5. Wiki Rules I/II/IV/V/VI + 3 Forms + Left/Right Facing + Doubled Skill Durations + Regen + Egg Return
         Type ntCompType = abnNt.GetType();
         PropertyInfo propForm = ntCompType.GetProperty("CurrentForm", BindingFlags.Public | BindingFlags.Instance);
@@ -1858,18 +1881,6 @@ public static class GameplayValidation
             throw new InvalidOperationException("NothingThere biosignature did not survive suppression and egg return.");
         CleanupTestContainmentTerminal(ntPlat);
 
-        // 6. Leave one contained NothingThere room + healthy Mimicry veteran for Save/Reload validation
-        const int ntSavedSig = 0x4c430091;
-        var ntSavedPlat = SpawnTestContainmentTerminal(map);
-        Thing ntSavedEgg = ThingMaker.MakeThing(ntEggDef);
-        AbnormalityUtility.TransferSignature(ntSavedEgg, ntSavedSig);
-        if (!ntSavedPlat.TryCaptureThing(ntSavedEgg) || ntSavedPlat.HeldPawn?.def?.defName != "NothingThere")
-            throw new InvalidOperationException("Saved NothingThere egg failed to enter room containment.");
-
-        var leftoverInjuries = new List<Hediff_Injury>();
-        veteran.health.hediffSet.GetHediffs(ref leftoverInjuries);
-        foreach (Hediff_Injury inj in leftoverInjuries)
-            inj.Heal(1000f);
 
         Log.Message("[LC17 Validation] GAMEPLAY PASS; NothingThere; aleph/work/ego/lifesteal/3forms/red_immune/egg_return");
 
@@ -1880,6 +1891,126 @@ public static class GameplayValidation
         ValidateAbnormalityExtraction(map);
         ValidateDirection145(map);
         ValidateExpansion135(map);
+
+        GenSpawn.Spawn(veteran, FindFarthestSafeCell(map, minColonistDist: 10), map);
+        veteran.drafter.Drafted = true;
+        veteran.drafter.FireAtWill = false;
+        if (veteran.equipment?.Primary != mimicryWeapon || !veteran.apparel.WornApparel.Contains(mimicrySuit)
+            || !veteran.health.hediffSet.HasHediff(regenDef))
+            throw new InvalidOperationException("Extracted Mimicry equipment lost before save.");
+        GameComponent_LC.Instance.SetEgoWeaponAutoCast(mimicryWeapon, true);
+    }
+
+    // 在非整秒、非结算边界存档。使用实际 JobDriver，以覆盖读档后重建 toil 的路径。
+    private const int TestStudySignature = 0x4c431701;
+    private const int TestToolSignature = 0x4c431702;
+
+    public static void PrepareJobReload(Map map)
+    {
+        var ntRoom = SpawnTestContainmentTerminal(map);
+        var ntEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("NothingThereEgg"));
+        AbnormalityUtility.TransferSignature(ntEgg, 0x4c430091);
+        if (!ntRoom.TryCaptureThing(ntEgg) || ntRoom.HeldPawn?.def.defName != "NothingThere")
+            throw new InvalidOperationException("Saved NothingThere egg failed to enter room containment.");
+
+        var carrier = SpawnValidationColonist(map, FindFarthestSafeCell(map, minColonistDist: 10));
+        carrier.drafter.Drafted = true;
+        var (_, _, heart) = ContainToolOnPlatform(map, carrier, "HeartOfAspiration", 0x4c430202);
+        heart.OnEquipped(carrier);
+        heart.GetType().GetMethod("NotifyCombatDamageDealt").Invoke(heart, new object[] { carrier, ntRoom.HeldPawn, 10f });
+        if (heart.ActiveEquipper != carrier || !heart.IsEquipped ||
+            !carrier.health.hediffSet.HasHediff(DefDatabase<HediffDef>.GetNamed("LC_HeartOfAspirationBuff")))
+            throw new InvalidOperationException("HeartOfAspiration inactive before save.");
+
+        var study = SpawnTestContainmentTerminal(map);
+        var wall = TestContainmentRoomRects[study].EdgeCells.First(p => p.GetEdifice(map)?.def.defName == "LC_ContainmentWall");
+        var returnEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("MeatLanternEgg"));
+        AbnormalityUtility.TransferSignature(returnEgg, 0x4c431703);
+        if (!AbnormalityUtility.TryPlaceReturnedEgg(returnEgg, wall, map)
+            || returnEgg.Position.GetEdifice(map) != null || wall.GetEdifice(map)?.def.defName != "LC_ContainmentWall")
+            throw new InvalidOperationException("Returned egg displaced the containment wall.");
+        var egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("OneSinEgg"));
+        AbnormalityUtility.TransferSignature(egg, TestStudySignature);
+        if (!study.TryCaptureThing(egg)) throw new InvalidOperationException("Study reload setup failed.");
+        var target = study.HeldPawn;
+        var studyComp = target.GetComp<CompAbnormalityStudiable>();
+        studyComp.lastStudiedTick = Find.TickManager.TicksGame - studyComp.Props.frequencyTicks;
+        var worker = StartInteraction(map, target, JobMaker.MakeJob(
+            LCAnomalyCore.Defs.JobDefOf.LC_AbnormalityStudyInteract, study, null, target));
+        var (_, idol, tool) = ContainToolOnPlatform(map, null, "FleshIdol", TestToolSignature);
+        var user = StartInteraction(map, idol, JobMaker.MakeJob(
+            LCAnomalyCore.Defs.JobDefOf.LC_UseAbnormalityTool, tool.InteractionTarget));
+        for (int i = 0; i < 397; ++i)
+        {
+            worker.jobs.curDriver.DriverTick();
+            user.jobs.curDriver.DriverTick();
+        }
+        if (!study.IsStudySessionActive || study.ActiveSessionNeCount + study.ActiveSessionPeCount == 0
+            || tool.ActiveContinuousUser != user || tool.CurrentSessionTicks != 360)
+            throw new InvalidOperationException($"Jobs inactive before save: {worker.CurJob}, {user.CurJob}, {tool.CurrentSessionTicks}");
+        var ordeal = PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("LCOrdeal_GreenDawn"), null);
+        GenSpawn.Spawn(ordeal, FindFarthestSafeCell(map, minColonistDist: 20), map);
+        ordeal.stances.stunner.StunFor(600, null, addBattleLog: false);
+        var animator = ordeal.AllComps.Single(c => c.GetType().Name == "CompOrdealAnimator");
+        animator.GetType().GetMethod("TriggerAttack").Invoke(animator, new object[] { 360 });
+        animator.GetType().GetMethod("TriggerSpecial").Invoke(animator, new object[] { 240, Color.cyan, 0.75f });
+        Log.Message("[LC17 Validation] Active study and prayer prepared for reload.");
+    }
+
+    private static Pawn StartInteraction(Map map, Pawn target, Job job)
+    {
+        Pawn worker = SpawnValidationColonist(map, target.Position);
+        worker.GetComp<CompPawnStatus>().SetPawnStatusEnabled(true);
+        worker.Position = GenAdj.CellsAdjacent8Way(target).First(p => p.Standable(map) && p.GetFirstPawn(map) == null);
+        worker.pather.StopDead();
+        job.playerForced = true;
+        worker.jobs.StartJob(job, JobCondition.InterruptForced);
+        if (worker.CurJob != job) throw new InvalidOperationException("Cannot begin " + job);
+        return worker;
+    }
+
+    public static void CheckInterruptedJobs(Map map)
+    {
+        var animator = map.mapPawns.AllPawnsSpawned.Where(p => p.kindDef.defName == "LCOrdeal_GreenDawn")
+            .SelectMany(p => p.AllComps).Single(c => c.GetType().Name == "CompOrdealAnimator" &&
+                (Color)c.GetType().GetProperty("CurrentTint").GetValue(c) == Color.cyan);
+        object Read(string name) => animator.GetType().GetProperty(name).GetValue(animator);
+        if (Read("CurrentState").ToString() != "Special" || (float)Read("ChargeIntensity") != 0.75f)
+            throw new InvalidOperationException("Ordeal charge lost after reload.");
+        AnimationValidation.CheckOrdealTint((Pawn)animator.parent, Color.cyan);
+        for (int i = 0; i < 130; ++i) animator.CompTick();
+        if (Read("CurrentState").ToString() != "Attack" || (float)Read("ChargeIntensity") != 0f ||
+            (Color)Read("CurrentTint") != Color.white)
+            throw new InvalidOperationException("Ordeal special state did not expire into the saved attack.");
+        AnimationValidation.CheckOrdealTint((Pawn)animator.parent, Color.white);
+        Log.Message("[LC17 Validation] ORDEAL STATE PASS; special/tint/charge/attack");
+
+        var terminals = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("LC_ContainmentTerminal"))
+            .OfType<Building_AbnormalityContainmentTerminal>().ToList();
+        var study = terminals.Single(t => t.HeldPawn?.GetComp<CompAbnormality>()?.biosignature == TestStudySignature);
+        var tool = terminals.Single(t => t.HeldPawn?.GetComp<CompAbnormality>()?.biosignature == TestToolSignature).HeldToolComp;
+        var worker = study.ActiveStudier;
+        if (!study.IsRoomValidForContainment(out _) || !map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("MeatLanternEgg"))
+            .Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == 0x4c431703 && t.Position.GetEdifice(map) == null))
+            throw new InvalidOperationException("Egg identity or containment walls lost after reload.");
+        var user = tool.ActiveContinuousUser;
+        if (!study.IsStudySessionActive || worker == null || study.ActiveSessionNeCount + study.ActiveSessionPeCount < 1
+            || user == null || tool.CurrentSessionTicks < 480 || tool.CurrentSessionTicks >= 600)
+            throw new InvalidOperationException($"Jobs not resumed: {worker?.CurJob}, {user?.CurJob}, {tool.CurrentSessionTicks}");
+
+        int completions = 0;
+        void Observe(Pawn actor, CompAbnormality entity, LC_StudyResult result) => completions++;
+        CompAbnormality.OnAnyAbnormalityStudyCompleted += Observe;
+        try { worker.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false); }
+        finally { CompAbnormality.OnAnyAbnormalityStudyCompleted -= Observe; }
+        if (study.IsStudySessionActive || completions != 0)
+            throw new InvalidOperationException("Interrupted work left the door locked or fired a completion event.");
+        int uses = tool.UseCount;
+        tool.RequestStopContinuous();
+        user.jobs.curDriver.DriverTick();
+        if (tool.ActiveContinuousUser != null || tool.UseCount != uses + 1)
+            throw new InvalidOperationException("Prayer cleanup did not run exactly once after reload.");
+        Log.Message("[LC17 Validation] INTERACTION PASS; reload/study/interruption/prayer");
     }
 
     public static void CheckReload(Map map)
@@ -2345,7 +2476,7 @@ public static class GameplayValidation
         CleanupTestContainmentTerminal(otherPlat);
         CleanupTestContainmentTerminal(derPlat);
 
-        // 3e. HeartOfAspiration equip -> combat -> safe return AND second active equipper saved across save/load
+        // 3e. HeartOfAspiration equip -> combat -> safe return
         var (heartPlat1, _, heartTool1) = ContainToolOnPlatform(map, worker, "HeartOfAspiration", 0x4c430201);
         Pawn heartTester = SpawnValidationColonist(map, map.Center);
         heartTool1.OnEquipped(heartTester);
@@ -2358,13 +2489,6 @@ public static class GameplayValidation
         if (heartTool1.IsEquipped || heartTester.InMentalState)
             throw new InvalidOperationException("HeartOfAspiration safe return after combat damage failed.");
         CleanupTestContainmentTerminal(heartPlat1);
-
-        Pawn savedHeartBearer = SpawnValidationColonist(map, FindFarthestSafeCell(map, minColonistDist: 10));
-        if (savedHeartBearer.drafter != null) savedHeartBearer.drafter.Drafted = true;
-        var (_, _, savedHeartTool) = ContainToolOnPlatform(map, savedHeartBearer, "HeartOfAspiration", 0x4c430202);
-        savedHeartTool.OnEquipped(savedHeartBearer);
-        savedHeartTool.GetType().GetMethod("NotifyCombatDamageDealt", BindingFlags.Public | BindingFlags.Instance)
-            .Invoke(savedHeartTool, new object[] { savedHeartBearer, worker, 10f });
 
         // 3f. SnowQueen render tree / animations / freeze captive / duel float menu & fortitude scaling
         foreach (string shaderName in new[] { "LC_SnowQueenFrostAura", "LC_SnowQueenIceCrystal", "LC_ResearcherNoteCore", "LC_ResearcherNoteAura" })
@@ -2478,52 +2602,6 @@ public static class GameplayValidation
         CleanupTestContainmentTerminal(synergyPortraitPlat);
         CleanupTestContainmentTerminal(synergyNotePlat);
 
-        // Ensure save/reload fixture colonists start healthy and away from roaming test hostiles
-        GameComponent_LC gcNow = GameComponent_LC.Instance;
-        Pawn savedBlessed = map.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.Dead && !p.Downed && p.equipment?.Primary != null && gcNow != null && gcNow.IsWeaponBlessed(p.equipment.Primary));
-        if (savedBlessed == null && gcNow != null)
-        {
-            ThingWithComps blessedWeapon = map.listerThings.AllThings.OfType<ThingWithComps>().FirstOrDefault(t => gcNow.IsWeaponBlessed(t));
-            if (blessedWeapon == null)
-            {
-                Pawn downedHolder = map.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.equipment?.Primary != null && gcNow.IsWeaponBlessed(p.equipment.Primary));
-                if (downedHolder != null)
-                {
-                    blessedWeapon = downedHolder.equipment.Primary;
-                    downedHolder.equipment.Remove(blessedWeapon);
-                }
-            }
-            if (blessedWeapon == null)
-            {
-                Corpse corpseHolder = map.listerThings.ThingsInGroup(ThingRequestGroup.Corpse).OfType<Corpse>()
-                    .FirstOrDefault(c => c.InnerPawn?.equipment?.Primary != null && gcNow.IsWeaponBlessed(c.InnerPawn.equipment.Primary));
-                if (corpseHolder != null)
-                {
-                    blessedWeapon = corpseHolder.InnerPawn.equipment.Primary;
-                    corpseHolder.InnerPawn.equipment.Remove(blessedWeapon);
-                }
-            }
-            if (blessedWeapon != null)
-            {
-                if (blessedWeapon.Spawned) blessedWeapon.DeSpawn();
-                savedBlessed = SpawnValidationColonist(map, FindFarthestSafeCell(map));
-                savedBlessed.equipment?.DestroyAllEquipment();
-                savedBlessed.equipment?.AddEquipment(blessedWeapon);
-            }
-        }
-        if (savedBlessed == null)
-        {
-            throw new InvalidOperationException("No live colonist holds blessed weapon before save.");
-        }
-        foreach (Pawn fixturePawn in new[] { savedBlessed, savedHeartBearer })
-        {
-            var injuries = new List<Hediff_Injury>();
-            fixturePawn.health.hediffSet.GetHediffs(ref injuries);
-            foreach (Hediff_Injury inj in injuries) inj.Heal(1000f);
-            fixturePawn.Position = FindFarthestSafeCell(map);
-            fixturePawn.Notify_Teleported(true, true);
-            if (fixturePawn.drafter != null) fixturePawn.drafter.Drafted = true;
-        }
 
         Log.Message("[LC17 Validation] GAMEPLAY PASS; Phase1And2; 10_abnormalities/equippables/freischutz/snowqueen/mechanics");
     }
@@ -3097,16 +3175,15 @@ public static class GameplayValidation
         }
         SuppressNearbyExternalHostiles();
 
-        PawnKindDef dummyKind = DefDatabase<PawnKindDef>.AllDefsListForReading
-            .FirstOrDefault(k => k.RaceProps?.Animal == true && !k.RaceProps.IsMechanoid && k.RaceProps.baseBodySize >= 1.5f)
-            ?? DefDatabase<PawnKindDef>.AllDefsListForReading.First(k => k.RaceProps?.Animal == true && !k.RaceProps.IsMechanoid);
+        // 选用原版成年动物，避免不同 DLC 的生成顺序或幼年体血量影响后续连击。
+        PawnKindDef dummyKind = DefDatabase<PawnKindDef>.GetNamed("Elephant");
 
         IntVec3 FindAdjacentDummyCell(IntVec3 origin)
         {
             foreach (IntVec3 c in GenAdjFast.AdjacentCells8Way(origin))
             {
                 if (c.InBounds(map) && !c.Fogged(map) && c.Standable(map) &&
-                    c.GetRegion(map) != null && c.GetEdifice(map) == null &&
+                    c.GetRegion(map) != null && c.GetEdifice(map) == null && c.GetFirstPawn(map) == null &&
                     GenSight.LineOfSight(origin, c, map, skipFirstCell: true))
                 {
                     return c;
@@ -3122,7 +3199,7 @@ public static class GameplayValidation
                 int distSq = (c - origin).LengthHorizontalSquared;
                 if (distSq >= 25 && distSq <= 64 &&
                     c.InBounds(map) && !c.Fogged(map) && c.Standable(map) &&
-                    c.GetRegion(map) != null && c.GetEdifice(map) == null &&
+                    c.GetRegion(map) != null && c.GetEdifice(map) == null && c.GetFirstPawn(map) == null &&
                     GenSight.LineOfSight(origin, c, map, skipFirstCell: true))
                 {
                     return c;
@@ -3133,16 +3210,22 @@ public static class GameplayValidation
 
         Pawn SpawnHostileDummy(IntVec3 cell)
         {
-            Pawn p = PawnGenerator.GeneratePawn(dummyKind, null);
+            // 整组动画验证远超 1000 tick。每个新目标都要与前面测试残留的敌人隔离。
+            SuppressNearbyExternalHostiles();
+            Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(dummyKind, forceGenerateNewPawn: true,
+                canGeneratePawnRelations: false, fixedBiologicalAge: 15f, allowDowned: false,
+                validatorPreGear: animal => animal.health.summaryHealth.SummaryHealthPercent >= 0.99f));
             GenSpawn.Spawn(p, cell, map);
             p.mindState.mentalStateHandler.TryStartMentalState(MentalStateDefOf.ManhunterPermanent, forced: true);
-            p.stances?.stunner?.StunFor(350, wielder, addBattleLog: false);
+            // 后续数次瞄准和弹体飞行期间也要保持站位，避免目标进入贴身距离触发近战。
+            p.stances?.stunner?.StunFor(1800, wielder, addBattleLog: false);
             return p;
         }
 
         void CleanupPawn(Pawn p)
         {
             if (p == null) return;
+            FinishPendingPaths(map);
             if (p.Corpse != null && !p.Corpse.Destroyed) p.Corpse.Destroy();
             if (p.Spawned) p.DeSpawn();
             if (!p.Destroyed) p.Destroy();
@@ -3358,7 +3441,7 @@ public static class GameplayValidation
             EgoWeaponAnimationManager.Stop(wielder);
         }
 
-        void ValidateRangedShotAnim(ThingWithComps weapon, string expectedShotClip, ref Pawn targetDummy, int maxTicks = 220, string expectedWarmupClip = null)
+        void ValidateRangedShotAnim(ThingWithComps weapon, string expectedShotClip, ref Pawn targetDummy, int maxTicks = 220, string expectedWarmupClip = null, int followUp = 0)
         {
             if (targetDummy == null || targetDummy.Dead || !targetDummy.Spawned || targetDummy.Destroyed)
             {
@@ -3373,11 +3456,13 @@ public static class GameplayValidation
             if (!shotVerb.TryStartCastOn(new LocalTargetInfo(targetDummy), false))
                 throw new InvalidOperationException($"{weapon.def.defName} normal ranged TryStartCastOn failed.");
 
-            bool sawWarmup = string.IsNullOrEmpty(expectedWarmupClip);
-            bool sawShot = false;
+            bool sawWarmup = string.IsNullOrEmpty(expectedWarmupClip) || EgoWeaponAnimationManager.IsPlaying(wielder, expectedWarmupClip);
+            bool sawShot = EgoWeaponAnimationManager.IsPlaying(wielder, expectedShotClip);
+            int diedAt = -1;
             for (int tick = 0; tick < maxTicks; tick++)
             {
                 Find.TickManager.DoSingleTick();
+                if (diedAt < 0 && targetDummy.Dead) diedAt = tick;
                 if (!sawWarmup && EgoWeaponAnimationManager.IsPlaying(wielder, expectedWarmupClip))
                     sawWarmup = true;
                 if (!sawShot && EgoWeaponAnimationManager.IsPlaying(wielder, expectedShotClip))
@@ -3410,7 +3495,7 @@ public static class GameplayValidation
                 throw new InvalidOperationException(
                     $"{weapon.def.defName} normal ranged shot did not trigger '{expectedShotClip}' " +
                     $"(verb={shotVerb.GetType().Name}, stance={stanceName}, clip={activeClip}, canHit={canHit}, " +
-                    $"casterDown={wielder.Downed}, targetDead={targetDummy?.Dead}, targetDown={targetDummy?.Downed}, " +
+                    $"kind={targetDummy?.kindDef}, followUp={followUp}, diedAt={diedAt}, casterDown={wielder.Downed}, targetDead={targetDummy?.Dead}, targetDown={targetDummy?.Downed}, " +
                     $"dist={(targetDummy != null ? wielder.Position.DistanceTo(targetDummy.Position) : -1f):F1}).");
             }
         }
@@ -3705,7 +3790,10 @@ public static class GameplayValidation
 
             for (int followShot = 0; followShot < 6 && !laSkillTarget.Dead && laSkillTarget.health.hediffSet.HasHediff(aggressiveGiftDef); followShot++)
             {
-                ValidateRangedShotAnim(laWeapon, "Laetitia_RangeShot", ref laSkillTarget, 180);
+                // 先让上一发的弹体和礼物引爆完成，再判断是否还需要下一次瞄准。
+                for (int tick = 0; tick < 12 && !laSkillTarget.Dead; tick++) Find.TickManager.DoSingleTick();
+                if (laSkillTarget.Dead || !laSkillTarget.health.hediffSet.HasHediff(aggressiveGiftDef)) break;
+                ValidateRangedShotAnim(laWeapon, "Laetitia_RangeShot", ref laSkillTarget, 180, followUp: followShot + 1);
             }
 
             if (!laSkillTarget.Dead && laSkillTarget.health?.hediffSet?.HasHediff(aggressiveGiftDef) == true)
@@ -3959,12 +4047,6 @@ public static class GameplayValidation
                     throw new InvalidOperationException("Beak_PunishingBarrage (ranged E.G.O. weapon) did not auto-cast when toggled ON in combat.");
                 CleanupPawn(currentDummy);
                 currentDummy = null;
-
-                // 23d. Enable auto-cast on persistent NothingThere fixture colonist to verify Save/Reload persistence in CheckReload
-                Pawn savedMimicryPawn = map.mapPawns.FreeColonistsSpawned.FirstOrDefault(p =>
-                    p != wielder && p.equipment?.Primary?.def?.defName == "EgoWeapon_NothingThere")
-                    ?? throw new InvalidOperationException("Could not find persistent EgoWeapon_NothingThere colonist for auto-cast save/reload validation.");
-                gcAuto.SetEgoWeaponAutoCast(savedMimicryPawn.equipment.Primary, true);
             }
         }
         finally
@@ -5467,6 +5549,7 @@ public static class GameplayValidation
 
     private static Room BuildTestContainmentRoom(Map map, out CellRect roomRect, out Building_LCContainmentDoor door)
     {
+        FinishPendingPaths(map);
         roomRect = FindClearRoomRect(map, 5);
         ThingDef wallDef = DefDatabase<ThingDef>.GetNamed("LC_ContainmentWall", true);
         ThingDef doorDef = DefDatabase<ThingDef>.GetNamed("LC_ContainmentDoor", true);
@@ -5870,7 +5953,20 @@ public static class GameplayValidation
             throw new InvalidOperationException($"door2 should lock during active work on PunishingBird: locked={door2.IsLockedForActiveWork}");
         }
 
-        birdTarget.Escape();
+        // 正义恐慌在临界计数下会同步解绑异想体，后续反馈不得再读空终端。
+        var previousPosition = worker.Position;
+        try
+        {
+            worker.Position = terminal2.Position;
+            birdAbn.QliphothCountCurrent = 1;
+            var panic = (Hediff_LCMentalDamage)HediffMaker.MakeHediff(LCAnomalyCore.Defs.HediffDefOf.LC_MentalDamage, worker);
+            typeof(Hediff_LCMentalDamage).GetMethod("TrySabotageNearestContainment", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(panic, new object[] { map });
+        }
+        finally
+        {
+            worker.Position = previousPosition;
+        }
         if (birdTarget.CurrentlyContainedInRoom || terminal2.HeldPawn != null || !birdAbn.Escaped)
         {
             throw new InvalidOperationException("PunishingBird Escape() did not release from terminal2.");

@@ -11,6 +11,32 @@ namespace LCAnomalyCore.Jobs
     /// <summary>执行与工具型异想体交互的工作。</summary>
     public class JobDriver_UseAbnormalityTool : JobDriver
     {
+        // 读档时 JobDriver 只重建 toil，已经开始的持续交互不会重跑 initAction。
+        private int sessionTicks;
+        private int tickAccumulator;
+        private bool started;
+        private CompAbnormalityTool startedComp;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref sessionTicks, "lcToolJobSessionTicks", -1);
+            Scribe_Values.Look(ref tickAccumulator, "lcToolJobAccumulator");
+            Scribe_Values.Look(ref started, "lcToolJobStarted");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                var active = ToolComp;
+                bool ownsSession = active != null && active.ActiveContinuousUser == pawn && !active.Props.enclosesUserInside;
+                if (sessionTicks < 0)
+                {
+                    // 旧存档仅在工具上保存了上一个区间的时长。
+                    started = ownsSession;
+                    sessionTicks = ownsSession ? active.CurrentSessionTicks : 0;
+                }
+                if (started && ownsSession) startedComp = active;
+            }
+        }
+
         private CompAbnormalityTool ToolComp =>
             (TargetThingA as IAbnormalityContainmentUnit)?.HeldPawn?.TryGetComp<CompAbnormalityTool>()
             ?? TargetThingA?.TryGetComp<CompAbnormalityTool>();
@@ -23,7 +49,8 @@ namespace LCAnomalyCore.Jobs
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedNullOrForbidden(TargetIndex.A);
-            this.FailOn(() => ToolComp == null || !ToolComp.CanUseTool(pawn).Accepted);
+            this.FailOn(() => ToolComp == null || (started && (ToolComp != startedComp || startedComp?.ActiveContinuousUser != pawn))
+                || !ToolComp.CanUseTool(pawn).Accepted);
 
             CompAbnormalityTool comp = ToolComp;
             PathEndMode peMode = comp != null
@@ -61,12 +88,7 @@ namespace LCAnomalyCore.Jobs
             {
                 Toil channel = ToilMaker.MakeToil("ContinuousUseAbnormalityTool");
                 channel.defaultCompleteMode = ToilCompleteMode.Never;
-                int sessionTicks = 0;
-                int tickAccumulator = 0;
-                bool started = false;
-                bool ended = false;
                 bool naturalCompletion = false;
-                CompAbnormalityTool startedComp = null;
 
                 channel.initAction = delegate
                 {
@@ -78,6 +100,8 @@ namespace LCAnomalyCore.Jobs
                     }
 
                     startedComp = activeComp;
+                    sessionTicks = 0;
+                    tickAccumulator = 0;
                     activeComp.OnContinuousStart(pawn);
                     started = true;
                 };
@@ -125,17 +149,16 @@ namespace LCAnomalyCore.Jobs
 
                     bool maxReached = activeComp.Props.maxContinuousDurationTicks > 0
                         && sessionTicks >= activeComp.Props.maxContinuousDurationTicks;
-                    return (activeComp.StopRequested || maxReached) ? JobCondition.Succeeded : JobCondition.Ongoing;
+                    naturalCompletion = activeComp.StopRequested || maxReached;
+                    return naturalCompletion ? JobCondition.Succeeded : JobCondition.Ongoing;
                 });
 
                 channel.AddFinishAction(delegate
                 {
-                    CompAbnormalityTool activeComp = ToolComp ?? startedComp;
-                    if (started && !ended)
-                    {
-                        ended = true;
-                        activeComp?.OnContinuousEnd(pawn, sessionTicks, naturalCompletion);
-                    }
+                    CompAbnormalityTool activeComp = startedComp;
+                    if (!started || activeComp == null || activeComp.ActiveContinuousUser != pawn) return;
+                    started = false;
+                    activeComp.OnContinuousEnd(pawn, sessionTicks, naturalCompletion);
 
                     if (naturalCompletion
                         && activeComp?.Props?.soundUsed != null

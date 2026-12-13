@@ -23,6 +23,35 @@ namespace LCAnomalyCore.Util
             if (egg != null) egg.biosignature = signature;
         }
 
+        /// <summary>死亡演出结束时原位置可能已被建筑占用，蛋必须落在安全的可站立格。</summary>
+        public static bool TryPlaceReturnedEgg(Thing egg, IntVec3 position, Map map)
+        {
+            if (egg == null || map == null || !position.InBounds(map)) return false;
+            bool CanDrop(IntVec3 cell) => cell.InBounds(map) && cell.Standable(map) && cell.GetEdifice(map) == null;
+            if (GenPlace.TryPlaceThing(egg, position, map, ThingPlaceMode.Near, extraValidator: CanDrop))
+                return true;
+
+            // GenPlace 的近邻搜索受距离和可达性限制，例如实体在密闭岩层内化蛋。
+            foreach (IntVec3 cell in GenRadial.RadialCellsAround(position, 40f, true))
+            {
+                if (CanDrop(cell) && cell.GetFirstItem(map) == null &&
+                    GenPlace.TryPlaceThing(egg, cell, map, ThingPlaceMode.Direct)) return true;
+            }
+            // 极大山体内可能连 40 格范围都没有落点。只在近邻搜索失败后扫描整张地图。
+            IntVec3 nearest = IntVec3.Invalid;
+            int shortest = int.MaxValue;
+            foreach (IntVec3 cell in map.AllCells)
+            {
+                int distance = position.DistanceToSquared(cell);
+                if (distance >= shortest || !CanDrop(cell) || cell.GetFirstItem(map) != null) continue;
+                nearest = cell;
+                shortest = distance;
+            }
+            if (nearest.IsValid && GenPlace.TryPlaceThing(egg, nearest, map, ThingPlaceMode.Direct)) return true;
+            Log.Warning($"[LC] No safe cell for {egg.def.defName} near {position}.");
+            return false;
+        }
+
         public static void Discover(ThingDef thingDef)
         {
             Components.LC?.DiscoverAbnormality(thingDef);

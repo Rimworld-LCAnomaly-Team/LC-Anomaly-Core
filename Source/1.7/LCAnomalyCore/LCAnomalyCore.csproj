@@ -140,6 +140,7 @@
     <Compile Include="Misc\Mote_FourColorDamage.cs" />
     <Compile Include="Misc\Mote_LCWorkNarration.cs" />
     <Compile Include="ModExtensions\ModExtension_AbnormalityCategory.cs" />
+    <Compile Include="ModExtensions\PortraitFraming.cs" />
     <Compile Include="ModExtensions\FourColorDamageExtension.cs" />
     <Compile Include="ModExtensions\FourColorWeaponExtension.cs" />
     <Compile Include="ModExtensions\FourColorApparelExtension.cs" />

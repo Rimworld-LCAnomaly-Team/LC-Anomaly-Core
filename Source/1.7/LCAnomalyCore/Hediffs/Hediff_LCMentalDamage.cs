@@ -171,10 +171,13 @@ namespace LCAnomalyCore.Hediffs
 
             if (pawn.Position.InHorDistOf(nearest.Position, 2.5f))
             {
-                nearest.HeldAbnormality.QliphothCountCurrent = Mathf.Max(0, nearest.HeldAbnormality.QliphothCountCurrent - 1);
+                // 计数归零可同步触发突破并解绑终端，先取得目标名称。
+                var held = nearest.HeldAbnormality;
+                if (held == null) return;
+                string targetLabel = held.parent?.LabelCap ?? nearest.LabelCap;
+                held.QliphothCountCurrent = Mathf.Max(0, held.QliphothCountCurrent - 1);
                 FleckMaker.ThrowMicroSparks(nearest.DrawPos, map);
                 MoteMaker.ThrowText(pawn.DrawPos, map, "LC_PanicPulse_Justice".Translate(), new Color(0.42f, 0.88f, 0.98f));
-                string targetLabel = nearest.HeldAbnormality.parent?.LabelCap ?? nearest.LabelCap;
                 Messages.Message("LC_PanicSabotageMsg".Translate(pawn.LabelShortCap, targetLabel), nearest, MessageTypeDefOf.NegativeEvent, historical: false);
             }
             else if (pawn.CurJobDef != RimWorld.JobDefOf.Goto && pawn.CanReach(nearest, PathEndMode.Touch, Danger.Deadly))

@@ -26,6 +26,9 @@ namespace LCAnomalyCore.Jobs
         public const float ElectroharvesterFactor = 0.5f;
 
         private int studyInteractions;
+        private bool studyStarted;
+        private int durationTicks;
+        private int intervalTicks;
 
         /// <inheritdoc />
         public override bool PlayerInterruptable => playerInterruptable;
@@ -58,7 +61,8 @@ namespace LCAnomalyCore.Jobs
         protected override IEnumerable<Toil> MakeNewToils()
         {
             bool targetIsPawn = base.TargetThingA is Pawn;
-            bool isRoomContainment = Unit != null && Unit.IsRoomContainment && ThingToStudy is Pawn roomPawn && roomPawn.Spawned;
+            // PostLoadInit 重建 toil 时房内 Pawn 尚未 SpawnSetup，是否在房内应在执行时校验。
+            bool isRoomContainment = Unit?.IsRoomContainment == true;
             if (isRoomContainment && job.targetC.Thing == null)
             {
                 job.SetTarget(RoomPawnIndex, ThingToStudy);
@@ -68,13 +72,12 @@ namespace LCAnomalyCore.Jobs
             this.FailOn(() => (StudyComp == null || !StudyComp.CurrentlyStudiable()) ? true : false);
             if (isRoomContainment)
             {
-                this.FailOn(() => !(ThingToStudy is Pawn rp) || !rp.Spawned || rp.Dead || rp.Downed || rp.TryGetComp<CompAbnormalityHoldingPlatformTarget>()?.CurrentlyContainedInRoom != true);
+                this.FailOn(() => !(ThingToStudy is Pawn rp) || rp != job.targetC.Thing || !rp.Spawned || rp.Dead || rp.Downed || rp.TryGetComp<CompAbnormalityHoldingPlatformTarget>()?.CurrentlyContainedInRoom != true);
             }
 
-            bool studyStarted = false;
             AddFinishAction(delegate
             {
-                if (StudyComp != null)
+                if (StudyComp != null && (!isRoomContainment || job.targetC.Thing == ThingToStudy))
                 {
                     StudyComp.studyInteractions += studyInteractions;
                 }
@@ -85,8 +88,6 @@ namespace LCAnomalyCore.Jobs
             });
 
             int numModified = 0;
-            int durationTicks = 0;
-            int duration = 0;
             //Log.Warning(base.TargetThingA.def.defName);
             if (ThingToStudy != null)
             {
@@ -97,9 +98,9 @@ namespace LCAnomalyCore.Jobs
                     float statusRate = pawn.GetComp<CompPawnStatus>().GetPawnStatusLevel(EPawnStatus.Temperance).Status * 0.01f;
                     float unlockRate = ThingToStudy.TryGetComp<CompAbnormalityStudiable>().GetWorkSpeedOffset();
                     float workSpeed = pawn.GetStatValue(Defs.StatDefOf.LC_AbnormalityStudyRate);
-                    duration = System.Math.Max(1, (int)(300 / ((1 + statusRate + unlockRate) * workSpeed)));
-                    numModified = duration * comp.Props.amountProdueMax + duration;
-                    LogUtil.Warning($"Study amount: {numModified}, Study duration: {duration}\nStatusRate: {statusRate}, UnlockRate: {unlockRate}");
+                    if (intervalTicks <= 0)
+                        intervalTicks = System.Math.Max(1, (int)(300 / ((1 + statusRate + unlockRate) * workSpeed)));
+                    numModified = intervalTicks * (comp.Props.amountProdueMax + 1);
                 }
             }
 
@@ -144,10 +145,10 @@ namespace LCAnomalyCore.Jobs
                 //Log.Warning($"正在进行对 [{ThingToStudy.def.label.Translate()}] 的研究工作");
                 playerInterruptable = false;
                 Unit?.Notify_Studying(pawn);
-                if (duration != 0)
+                if (intervalTicks > 0)
                 {
                     durationTicks++;
-                    if (durationTicks % duration == 0)
+                    if (durationTicks % intervalTicks == 0)
                     {
                         //Log.Warning("触发一次成功率判断");
                         Unit?.Notify_StudyInterval(compPawnStatus);
@@ -157,10 +158,11 @@ namespace LCAnomalyCore.Jobs
             });
             studyToil.AddFinishAction(delegate
             {
-                if (durationTicks < numModified - 1)
+                // Delay 到期在 preTick 之前切换，剩余 tick 比临时累加值更可靠。
+                if (studyStarted && ticksLeftThisToil > 0)
                 {
-                    LogUtil.Warning($"Abnormality study inturrpted");
-                    ThingToStudy.TryGetComp<CompAbnormality>()?.Notify_Studied(pawn);
+                    Thing original = isRoomContainment ? job.targetC.Thing : ThingToStudy;
+                    original?.TryGetComp<CompAbnormality>()?.Notify_Studied(pawn, interrupted: true);
                 }
             });
 
@@ -220,7 +222,7 @@ namespace LCAnomalyCore.Jobs
                         waitJob.expiryInterval = 90;
                         recipient.jobs?.StartJob(waitJob, JobCondition.InterruptForced, null, resumeCurJobAfterwards: false);
                     }
-                    if (InteractionDefOf.PrisonerStudyAnomaly != null)
+                    if (ModsConfig.AnomalyActive && InteractionDefOf.PrisonerStudyAnomaly != null)
                         actor.interactions.TryInteractWith(recipient, InteractionDefOf.PrisonerStudyAnomaly);
                 }
             };
@@ -283,6 +285,20 @@ namespace LCAnomalyCore.Jobs
         {
             base.ExposeData();
             Scribe_Values.Look(ref studyInteractions, "studyInteractions", 0);
+            Scribe_Values.Look(ref studyStarted, "lcStudyStarted");
+            Scribe_Values.Look(ref durationTicks, "lcStudyElapsed");
+            Scribe_Values.Look(ref intervalTicks, "lcStudyInterval");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && CurToilIndex == 1 && intervalTicks > 0)
+            {
+                if (!studyStarted)
+                {
+                    // 旧存档仍有原版保存的剩余时长。
+                    int maxBoxes = ThingToStudy?.TryGetComp<CompPeBoxProduce>()?.Props.amountProdueMax ?? 0;
+                    durationTicks = System.Math.Max(0, intervalTicks * (maxBoxes + 1) - ticksLeftThisToil);
+                    studyStarted = true;
+                }
+                playerInterruptable = false;
+            }
         }
     }
 }

@@ -663,7 +663,7 @@ namespace LCAnomalyCore.Comp
                     AbnormalityUtility.TransferSignature(egg, abn.biosignature);
                 }
 
-                GenPlace.TryPlaceThing(egg, dropPos, map, ThingPlaceMode.Near);
+                AbnormalityUtility.TryPlaceReturnedEgg(egg, dropPos, map);
                 FleckMaker.ThrowDustPuff(dropPos.ToVector3Shifted(), map, 1.2f);
             }
 

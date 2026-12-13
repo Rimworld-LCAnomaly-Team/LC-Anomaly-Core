@@ -633,6 +633,15 @@ namespace LCAnomalyCore.Buildings
             }
 
             int curTick = Find.TickManager?.TicksGame ?? 0;
+            if (!isStudySessionActive)
+            {
+                // 读档后用异想体已保存的 PE/NE 还原界面，避免重复触发工作开始事件。
+                activeSessionPeCount = cachedEntity.CurrentWorkPe;
+                activeSessionNeCount = cachedEntity.CurrentWorkNe;
+                activeSessionMaxBoxes = cachedEntity.PeBoxComp?.Props.amountProdueMax ?? 0;
+                nextNarrationTick = curTick + 210;
+                NotifyBorderingDoorsWorkLockChanged(lockNow: true);
+            }
             isStudySessionActive = true;
             lastStudyActivityTick = curTick;
             if (studier != null)

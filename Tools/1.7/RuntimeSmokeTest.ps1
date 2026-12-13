@@ -25,7 +25,8 @@ $ids = @(
 )
 if ($DlcProfile -eq 'WithoutAnomaly') { $ids = @($ids | Where-Object { $_ -ne 'ludeon.rimworld.anomaly' }) }
 if ($DlcProfile -eq 'BaseGame') { $ids = @($ids | Where-Object { $_ -notlike 'ludeon.rimworld.*' }) }
-$config = '<ModsConfigData><version>1.7.5005</version><activeMods>' +
+$gameVersion = ((Get-Content -LiteralPath (Join-Path $RimWorldRoot 'Version.txt') -TotalCount 1) -split '\s+')[0]
+$config = "<ModsConfigData><version>$gameVersion</version><activeMods>" +
     (($ids | ForEach-Object { "<li>$_</li>" }) -join '') + '</activeMods><knownExpansions>' +
     ((@('ludeon.rimworld', 'ludeon.rimworld.royalty', 'ludeon.rimworld.ideology', 'ludeon.rimworld.biotech',
         'ludeon.rimworld.anomaly', 'ludeon.rimworld.odyssey') | ForEach-Object { "<li>$_</li>" }) -join '') +
@@ -88,16 +89,17 @@ try {
             $_ -notmatch "Accessing TicksAbs but gameStartAbsTick is not set|Could not load Texture2D at 'UI/VELogo'"
         }
         $translationErrors = Select-String -LiteralPath $log -Pattern 'Translation data.*errors|Could not resolve cross-reference|Failed to find.*[Tt]ype'
-        # The shipped 1.7 Chinese language data references 28 absent Anomaly fields even with no mods.
-        # Allow only that exact independently reproduced diagnostic set; any additional translation error fails.
+        # 原版在未启用不同 DLC 时的简中报告不同，必须按档位逐条核对。
         if ($Language -eq 'ChineseSimplified' -and $DlcProfile -ne 'All' -and
-            @($translationErrors).Count -eq 1 -and $translationErrors.Line -match 'has 28 errors') {
-            $expected = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'RuntimeValidation\Vanilla17ChineseWithoutAnomaly.errors.txt')
+            @($translationErrors).Count -eq 1 -and $translationErrors.Line -match 'has (\d+) errors') {
+            $reportedCount = [int]$Matches[1]
+            $expected = Get-Content -LiteralPath (Join-Path $PSScriptRoot "RuntimeValidation\Vanilla17Chinese$DlcProfile.errors.txt")
             $actual = @(Get-Content -LiteralPath (Join-Path $testRoot 'translation-errors.txt') |
                 Where-Object { $_.Trim() -ne '' -and $_ -notmatch '^==========' })
-            if ($actual.Count -eq 28 -and -not (Compare-Object $expected $actual)) {
+            if ($reportedCount -eq $expected.Count -and $actual.Count -eq $expected.Count -and
+                -not (Compare-Object $expected $actual -CaseSensitive)) {
                 $translationErrors = @()
-                Write-Host 'Matched the 28 verified vanilla 1.7 Chinese translation warnings; no series translation errors.'
+                Write-Host "Matched $reportedCount verified vanilla 1.7 Chinese translation diagnostics for $DlcProfile."
             }
         }
         if ($errors -or $translationErrors) {
