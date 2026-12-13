@@ -11,6 +11,30 @@ namespace LCAnomalyCore.Comp
     {
         private Defs.AbnormalityCodexEntryDef codexEntry;
 
+        // 仅供普通近战复用技能的骨骼动作。独立于技能计时与伤害事件，被其他动作打断后不恢复。
+        private AnimationDef meleePose;
+        private int meleePoseStart;
+
+        protected bool TryPlayMeleePose(AnimationDef clip)
+        {
+            if (clip == null || Drawer?.renderer == null) return false;
+            Drawer.renderer.SetAnimation(clip);
+            meleePose = clip;
+            meleePoseStart = Drawer.renderer.renderTree.animationStartTick;
+            return true;
+        }
+
+        protected bool IsPlayingMeleePose
+        {
+            get
+            {
+                if (meleePose == null) return false;
+                var tree = Drawer?.renderer?.renderTree;
+                return tree?.currentAnimation == meleePose && tree.animationStartTick == meleePoseStart
+                    && GenTicks.TicksGame - meleePoseStart < meleePose.durationTicks;
+            }
+        }
+
         // 只缓存静态条目。购买基础情报和研究自动解锁都应立即改变现有单位的名称。
         internal string MaskedLabel
         {

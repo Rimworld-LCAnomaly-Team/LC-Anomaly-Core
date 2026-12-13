@@ -12,6 +12,7 @@ internal sealed class AnimationValidation
     private readonly string output = Environment.GetEnvironmentVariable("LC17_ANIMATION_FRAMES");
     private int clips;
     private int tracks;
+    private int facingChecks;
 
     internal static void CheckOrdealTint(Pawn pawn, Color expected)
     {
@@ -43,6 +44,14 @@ internal sealed class AnimationValidation
 
     internal void Check(Pawn pawn)
     {
+        // 导出额外视角时可能初始化图形或拟态缓存，避免改变后续玩法测试的随机序列。
+        Rand.PushState();
+        try { CheckAnimations(pawn); }
+        finally { Rand.PopState(); }
+    }
+
+    private void CheckAnimations(Pawn pawn)
+    {
         var renderer = pawn.Drawer.renderer;
         renderer.EnsureGraphicsInitialized();
         var tree = renderer.renderTree;
@@ -71,17 +80,31 @@ internal sealed class AnimationValidation
                 {
                     if (!tree.TryGetNodeByTag(tag, out var node) || !tree.TryGetAnimationPartForNode(node, out _))
                         throw new InvalidOperationException($"Unresolved track {clip.defName}/{tag.defName} on {pawn.kindDef}.");
+                    CheckFacing(pawn, node);
                 }
                 if (!string.IsNullOrEmpty(output))
                 {
                     Directory.CreateDirectory(output);
                     using var state = new AnimationSampleState(pawn, clip);
+                    bool fourDirections = string.Equals(clip.modContentPack?.PackageId, "darthcy.lc.abnormalities", StringComparison.OrdinalIgnoreCase);
+                    if (fourDirections) state.Face(Rot4.South);
                     for (int i = 0; i < 4; ++i)
                     {
                         int tick = i * clip.durationTicks / 4;
                         state.Seek(tick);
                         tree.animationStartTick = Find.TickManager.TicksGame - tick;
-                        Capture(pawn, Path.Combine(output, $"{clip.defName}_{i}.png"), SampleZoom(clip.defName), false);
+                        string file = $"{clip.defName}_{i}.png";
+                        float zoom = SampleZoom(clip.defName);
+                        Capture(pawn, Path.Combine(output, file), zoom, false);
+                        if (fourDirections)
+                        {
+                            foreach (var (folder, facing) in new[] { ("West", Rot4.West), ("East", Rot4.East), ("North", Rot4.North) })
+                            {
+                                state.Face(facing);
+                                Capture(pawn, Path.Combine(Directory.CreateDirectory(Path.Combine(output, folder)).FullName, file), zoom, false, facing);
+                            }
+                            state.Face(Rot4.South);
+                        }
                     }
                 }
                 clips++;
@@ -101,6 +124,25 @@ internal sealed class AnimationValidation
         }
     }
 
+    private void CheckFacing(Pawn pawn, PawnRenderNode node)
+    {
+        bool eastArtwork = pawn.kindDef.defName is "ScarecrowSearchingForWisdom" or "WarmHeartedWoodsman"
+            or "FragmentOfTheUniverse" or "Ppodae";
+        bool frontal = pawn.kindDef.defName is "BurrowingHeaven" or "LaetitiaMonster";
+        if ((!eastArtwork && !frontal) || node.PrimaryGraphic == null) return;
+        var parms = new PawnDrawParms { pawn = pawn, facing = Rot4.East, tint = Color.white };
+        Mesh east = node.GetMesh(parms);
+        if (east == null) return;
+        parms.facing = Rot4.West;
+        Mesh west = node.GetMesh(parms);
+        parms.flags = PawnRenderFlags.Portrait;
+        if (eastArtwork && (west != MeshPool.GridPlaneFlip(east) || node.GetMesh(parms) != east))
+            throw new InvalidOperationException($"Incorrect west/portrait mirror: {pawn.kindDef}/{node.Props.tagDef}");
+        if (frontal && node is LCAnomalyCore.Render.PawnRenderNode_StillState && west != east)
+            throw new InvalidOperationException($"Unexpected west mesh on a front-facing joint: {pawn.kindDef}/{node.Props.tagDef}");
+        facingChecks++;
+    }
+
     private static float SampleZoom(string name)
     {
         // 同一段动画按动作的最大幅度统一取景。此处只控制导图镜头。
@@ -111,14 +153,14 @@ internal sealed class AnimationValidation
         return 0.42f;
     }
 
-    private static void Capture(Pawn pawn, string path, float zoom, bool portrait)
+    private static void Capture(Pawn pawn, string path, float zoom, bool portrait, Rot4? facing = null)
     {
         // 原生 Portrait 标志跳过关键帧的位移、缩放和旋转。动画按地图绘制路径导出。
         int size = portrait ? 256 : 224;
         var render = RenderTexture.GetTemporary(size, size, 24);
         try
         {
-            Find.PawnCacheRenderer.RenderPawn(pawn, render, Vector3.zero, zoom, 0f, Rot4.South, portrait: portrait);
+            Find.PawnCacheRenderer.RenderPawn(pawn, render, Vector3.zero, zoom, 0f, facing ?? Rot4.South, portrait: portrait);
             var frame = render.CreateTexture2D(TextureFormat.RGBA32, false);
             try { File.WriteAllBytes(path, frame.EncodeToPNG()); }
             finally { UnityEngine.Object.Destroy(frame); }
@@ -134,6 +176,6 @@ internal sealed class AnimationValidation
         foreach (var shader in shaders)
             if (shader.Shader == null) throw new InvalidOperationException("Unresolved LC shader: " + shader.defName);
         Log.Message($"[LC17 Validation] SHADER PASS; count={shaders.Count}");
-        Log.Message($"[LC17 Validation] ANIMATION PASS; clips={clips}; tracks={tracks}");
+        Log.Message($"[LC17 Validation] ANIMATION PASS; clips={clips}; tracks={tracks}; facingChecks={facingChecks}");
     }
 }

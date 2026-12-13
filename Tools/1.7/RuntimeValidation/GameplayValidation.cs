@@ -634,7 +634,8 @@ public static class GameplayValidation
             throw new InvalidOperationException("PortraitOfAnotherWorld failed to absorb incoming damage on protected ward.");
 
         if (sub.health.summaryHealth.SummaryHealthPercent >= subHpBefore)
-            throw new InvalidOperationException("PortraitOfAnotherWorld failed to transfer damage to substitute pawn.");
+            throw new InvalidOperationException($"PortraitOfAnotherWorld failed to transfer damage to {sub.ThingID}; " +
+                $"health={subHpBefore}->{sub.health.summaryHealth.SummaryHealthPercent}, redirected={propRedirected.GetValue(tool)}, dead={sub.Dead}.");
 
         if ((int)propRedirected.GetValue(tool) <= 0)
             throw new InvalidOperationException("PortraitOfAnotherWorld TotalDamageRedirected remained zero.");
@@ -1585,6 +1586,42 @@ public static class GameplayValidation
         heldNt.Drawer.renderer.EnsureGraphicsInitialized();
         if (propDisguiseMat.GetValue(abnNt) == null)
             throw new InvalidOperationException("CompNothingThere.CachedDisguiseMaterial was null in Form1_Disguised.");
+        var disguiseTag = DefDatabase<PawnRenderNodeTagDef>.GetNamed("NothingThere_DisguiseBody");
+        if (!heldNt.Drawer.renderer.renderTree.TryGetNodeByTag(disguiseTag, out var disguiseNode))
+            throw new InvalidOperationException("Missing NothingThere disguise node.");
+        var directions = new HashSet<Texture>();
+        foreach (Rot4 facing in Rot4.AllRotations)
+        {
+            var parms = new PawnDrawParms { pawn = heldNt, facing = facing, tint = Color.white };
+            var texture = disguiseNode.Worker.GetFinalizedMaterial(disguiseNode, parms)?.mainTexture;
+            if (texture is not RenderTexture cached || !cached.IsCreated() || !directions.Add(texture))
+                throw new InvalidOperationException($"Missing or reused disguise texture at {facing}.");
+            parms.flags = PawnRenderFlags.Invisible;
+            var invisible = disguiseNode.Worker.GetFinalizedMaterial(disguiseNode, parms);
+            if (invisible?.mainTexture != texture || invisible.shader != ShaderDatabase.Invisible)
+                throw new InvalidOperationException($"Incorrect invisible disguise at {facing}.");
+            parms.flags = PawnRenderFlags.Portrait;
+            if (disguiseNode.Worker.GetFinalizedMaterial(disguiseNode, parms) != (Material)propDisguiseMat.GetValue(abnNt))
+                throw new InvalidOperationException("Disguise portrait changed with map direction.");
+        }
+        // 模拟读档时原拟态对象引用已失效。此时不能继续用旧人像，也不能显示缺图。
+        object disguiseInfo = abnNt.GetType().GetProperty("DisguiseInfo").GetValue(abnNt);
+        FieldInfo victimField = disguiseInfo.GetType().GetField("victimPawn");
+        object originalVictim = victimField.GetValue(disguiseInfo);
+        try
+        {
+            victimField.SetValue(disguiseInfo, null);
+            var fallback = new PawnDrawParms { pawn = heldNt, facing = Rot4.East, tint = Color.white };
+            var dog = ContentFinder<Texture2D>.Get("Things/Pawn/NothingThere/NothingThere_Contained");
+            if (dog == null || disguiseNode.Worker.GetFinalizedMaterial(disguiseNode, fallback)?.mainTexture != dog)
+                throw new InvalidOperationException("Missing dog fallback after losing the disguise target.");
+            var eastMesh = disguiseNode.GetMesh(fallback);
+            fallback.facing = Rot4.West;
+            if (eastMesh == null || disguiseNode.GetMesh(fallback) != MeshPool.GridPlaneFlip(eastMesh))
+                throw new InvalidOperationException("Incorrect west-facing disguise fallback.");
+        }
+        finally { victimField.SetValue(disguiseInfo, originalVictim); }
+        Log.Message("[LC17 Validation] DISGUISE FACING PASS; four directions, portrait and missing target, invisibility");
         PawnRenderNodeTagDef seamTag = DefDatabase<PawnRenderNodeTagDef>.GetNamedSilentFail("NothingThere_DisguiseSeam");
         if (seamTag != null && heldNt.Drawer.renderer.renderTree.TryGetNodeByTag(seamTag, out PawnRenderNode seamNode))
             throw new InvalidOperationException($"NothingThere DisguiseSeam node unexpectedly exists in render tree: {seamNode}");
@@ -1875,6 +1912,7 @@ public static class GameplayValidation
         ValidateAbnormalityExtraction(map);
         ValidateDirection145(map);
         ValidateExpansion135(map);
+        MeleeAnimationValidation.Run(map);
 
         GenSpawn.Spawn(veteran, FindFarthestSafeCell(map, minColonistDist: 10), map);
         veteran.drafter.Drafted = true;
@@ -1888,6 +1926,9 @@ public static class GameplayValidation
     // 在非整秒、非结算边界存档。使用实际 JobDriver，以覆盖读档后重建 toil 的路径。
     public static void PrepareJobReload(Map map)
     {
+        // 其他场景会推进数千刻。临近存档再开始冰封，给读档后的救援留下完整时限。
+        PrepareSnowQueenReload(map);
+
         // 完成破坏性测试后再绑定，避免替身在存档前已被其他场景杀死。
         var ward = SpawnValidationColonist(map, FindFarthestSafeCell(map));
         ward.drafter.Drafted = true;
@@ -1901,6 +1942,9 @@ public static class GameplayValidation
         if (!ntRoom.TryCaptureThing(ntEgg) || ntRoom.HeldPawn?.def.defName != "NothingThere")
             throw new InvalidOperationException("Saved NothingThere egg failed to enter room containment.");
         ValidationComponent.Remember(ntRoom.HeldPawn);
+        var ntComp = ntRoom.HeldPawn.GetComp<CompAbnormality>();
+        ntComp.GetType().GetMethod("CaptureVictimDisguise").Invoke(ntComp, new object[] { ward });
+        ValidationComponent.Remember(ward, "disguiseSource");
         var carrier = SpawnValidationColonist(map, FindFarthestSafeCell(map, minColonistDist: 10));
         carrier.drafter.Drafted = true;
         var (_, _, heart) = ContainToolOnPlatform(map, carrier, "HeartOfAspiration", saveForReload: true);
@@ -2139,6 +2183,14 @@ public static class GameplayValidation
                 plat.HeldPawn?.DynamicDrawPhaseAt(DrawPhase.EnsureInitialized, plat.HeldPawn.DrawPos);
                 plat.HeldPawn?.DynamicDrawPhaseAt(DrawPhase.ParallelPreDraw, plat.HeldPawn.DrawPos);
                 plat.HeldPawn?.DynamicDrawPhaseAt(DrawPhase.Draw, plat.HeldPawn.DrawPos);
+                var comp = plat.HeldPawn.GetComp<CompAbnormality>();
+                object info = comp.GetType().GetProperty("DisguiseInfo").GetValue(comp);
+                var source = info?.GetType().GetField("victimPawn")?.GetValue(info) as Pawn;
+                if (!ValidationComponent.IsSaved(source, "disguiseSource") ||
+                    comp.GetType().GetProperty("CachedDisguiseMaterial").GetValue(comp) is not Material mat ||
+                    mat.mainTexture is not RenderTexture restored || !restored.IsCreated())
+                    throw new InvalidOperationException("NothingThere failed to rebuild its disguise after load.");
+                Log.Message("[LC17 Validation] DISGUISE RELOAD PASS; target and material");
                 foundSavedNtPlatform = true;
                 break;
             }
@@ -2495,7 +2547,7 @@ public static class GameplayValidation
             throw new InvalidOperationException("HeartOfAspiration safe return after combat damage failed.");
         CleanupTestContainmentTerminal(heartPlat1);
 
-        // 3f. SnowQueen render tree / animations / freeze captive / duel float menu & fortitude scaling
+        // 3f. SnowQueen animations and shaders. The timed rescue starts in PrepareSnowQueenReload.
         foreach (string shaderName in new[] { "LC_SnowQueenFrostAura", "LC_SnowQueenIceCrystal", "LC_ResearcherNoteCore", "LC_ResearcherNoteAura" })
         {
             ShaderDef sDef = DefDatabase<ShaderDef>.GetNamedSilentFail(shaderName);
@@ -2513,7 +2565,6 @@ public static class GameplayValidation
                 throw new InvalidOperationException($"SnowQueen AnimationDef '{animName}' missing.");
         }
 
-        Pawn savedCaptive = SpawnValidationColonist(map, map.Center);
         var sqPlat = SpawnTestContainmentTerminal(map);
         Thing sqEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("SnowQueenEgg", true));
         if (!sqPlat.TryCaptureThing(sqEgg)) throw new InvalidOperationException("SnowQueenEgg failed to enter room containment.");
@@ -2522,33 +2573,6 @@ public static class GameplayValidation
             throw new InvalidOperationException("SnowQueen race missing SnowQueen RenderTreeDef.");
 
         CompAbnormality sqAbn = sqPlat.HeldPawn.GetComp<CompAbnormality>();
-        MethodInfo mGetWinChance = sqAbn.GetType().GetMethod("GetFortitudeWinChance", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("SnowQueen missing public static GetFortitudeWinChance.");
-        Pawn fortTester = SpawnValidationColonist(map, FindSafePawnCell(map, sqPlat.Position));
-        CompPawnStatus fortStatus = fortTester.GetComp<CompPawnStatus>();
-        fortStatus.GetPawnStatusLevel(EPawnStatus.Fortitude).Status = 10;
-        float chanceI = (float)mGetWinChance.Invoke(null, new object[] { fortTester });
-        fortStatus.GetPawnStatusLevel(EPawnStatus.Fortitude).Status = 100;
-        float chanceEX = (float)mGetWinChance.Invoke(null, new object[] { fortTester });
-        if (Math.Abs(chanceI - 0.10f) > 0.001f || Math.Abs(chanceEX - 1.00f) > 0.001f)
-            throw new InvalidOperationException($"SnowQueen Fortitude win chances unexpected: I={chanceI}, EX={chanceEX}");
-
-        sqAbn.GetType().GetMethod("FreezeCaptive", BindingFlags.Public | BindingFlags.Instance)
-            .Invoke(sqAbn, new object[] { savedCaptive });
-        if (!(bool)sqAbn.GetType().GetProperty("HasFrozenCaptive", BindingFlags.Public | BindingFlags.Instance).GetValue(sqAbn)
-            || savedCaptive.Spawned)
-        {
-            throw new InvalidOperationException("SnowQueen FreezeCaptive did not seal colonist into frozenContainer.");
-        }
-
-        if (sqAbn.CanBeStudiedNow(out string sqBlockReason) || string.IsNullOrEmpty(sqBlockReason) || sqAbn.StudiableComp.CurrentlyStudiable())
-            throw new InvalidOperationException("SnowQueen failed to block normal study while a captive is frozen.");
-        if (!sqAbn.GetPlatformFloatMenuOptions(fortTester).Any(opt => !opt.Disabled && opt.action != null))
-            throw new InvalidOperationException("SnowQueen missing right-click Rescue Duel float menu option while captive is frozen.");
-
-        sqPlat.DynamicDrawPhaseAt(DrawPhase.EnsureInitialized, sqPlat.DrawPos);
-        sqPlat.DynamicDrawPhaseAt(DrawPhase.ParallelPreDraw, sqPlat.DrawPos);
-        sqPlat.DynamicDrawPhaseAt(DrawPhase.Draw, sqPlat.DrawPos);
 
         // 3g. NotesFromCrazedResearcher study modifier (+10%), safe return, 60-damage explosion, and Portrait post-intercept order
         var (notePlat, _, noteTool) = ContainToolOnPlatform(map, worker, "NotesFromCrazedResearcher");
@@ -2611,6 +2635,42 @@ public static class GameplayValidation
         Log.Message("[LC17 Validation] GAMEPLAY PASS; Phase1And2; 10_abnormalities/equippables/freischutz/snowqueen/mechanics");
     }
 
+    private static void PrepareSnowQueenReload(Map map)
+    {
+        Pawn savedCaptive = SpawnValidationColonist(map, map.Center);
+        var sqPlat = map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>()
+            .Single(plat => plat.HeldPawn?.def.defName == "SnowQueen" && ValidationComponent.IsSaved(plat.HeldPawn));
+        CompAbnormality sqAbn = sqPlat.HeldPawn.GetComp<CompAbnormality>();
+        MethodInfo mGetWinChance = sqAbn.GetType().GetMethod("GetFortitudeWinChance", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException("SnowQueen missing public static GetFortitudeWinChance.");
+        Pawn fortTester = SpawnValidationColonist(map, FindSafePawnCell(map, sqPlat.Position));
+        CompPawnStatus fortStatus = fortTester.GetComp<CompPawnStatus>();
+        fortStatus.GetPawnStatusLevel(EPawnStatus.Fortitude).Status = 10;
+        float chanceI = (float)mGetWinChance.Invoke(null, new object[] { fortTester });
+        fortStatus.GetPawnStatusLevel(EPawnStatus.Fortitude).Status = 100;
+        float chanceEX = (float)mGetWinChance.Invoke(null, new object[] { fortTester });
+        if (Math.Abs(chanceI - 0.10f) > 0.001f || Math.Abs(chanceEX - 1.00f) > 0.001f)
+            throw new InvalidOperationException($"SnowQueen Fortitude win chances unexpected: I={chanceI}, EX={chanceEX}");
+
+        sqAbn.GetType().GetMethod("FreezeCaptive", BindingFlags.Public | BindingFlags.Instance)
+            .Invoke(sqAbn, new object[] { savedCaptive });
+        ValidationComponent.Remember(savedCaptive, "snowQueenCaptive");
+        if (!(bool)sqAbn.GetType().GetProperty("HasFrozenCaptive", BindingFlags.Public | BindingFlags.Instance).GetValue(sqAbn)
+            || savedCaptive.Spawned)
+        {
+            throw new InvalidOperationException("SnowQueen FreezeCaptive did not seal colonist into frozenContainer.");
+        }
+
+        if (sqAbn.CanBeStudiedNow(out string sqBlockReason) || string.IsNullOrEmpty(sqBlockReason) || sqAbn.StudiableComp.CurrentlyStudiable())
+            throw new InvalidOperationException("SnowQueen failed to block normal study while a captive is frozen.");
+        if (!sqAbn.GetPlatformFloatMenuOptions(fortTester).Any(opt => !opt.Disabled && opt.action != null))
+            throw new InvalidOperationException("SnowQueen missing right-click Rescue Duel float menu option while captive is frozen.");
+
+        sqPlat.DynamicDrawPhaseAt(DrawPhase.EnsureInitialized, sqPlat.DrawPos);
+        sqPlat.DynamicDrawPhaseAt(DrawPhase.ParallelPreDraw, sqPlat.DrawPos);
+        sqPlat.DynamicDrawPhaseAt(DrawPhase.Draw, sqPlat.DrawPos);
+    }
+
     private static void ValidatePhase1And2AfterLoad(Map map)
     {
         bool foundSavedHeart = false;
@@ -2646,7 +2706,7 @@ public static class GameplayValidation
                 CompAbnormality sq = plat.HeldPawn.GetComp<CompAbnormality>();
                 bool hasFrozen = (bool)sq.GetType().GetProperty("HasFrozenCaptive", BindingFlags.Public | BindingFlags.Instance).GetValue(sq);
                 Pawn captive = (Pawn)sq.GetType().GetProperty("FrozenCaptive", BindingFlags.Public | BindingFlags.Instance).GetValue(sq);
-                if (!hasFrozen || captive == null || captive.Dead)
+                if (!hasFrozen || !ValidationComponent.IsSaved(captive, "snowQueenCaptive") || captive.Dead)
                 {
                     throw new InvalidOperationException("Saved SnowQueen frozenContainer captive did not survive save/load.");
                 }
@@ -4757,7 +4817,7 @@ public static class GameplayValidation
                 else if (dKind == "LCOrdeal_VioletDawn")
                     compDawnType.GetMethod("SetVioletChargeProgress").Invoke(dc, new object[] { 0.85f });
                 else
-                    compDawnType.GetMethod("NotifyMeleeAttack").Invoke(dc, new object[] { null });
+                    ((ILCMeleeAnimation)dc).TryPlayMeleeAnimation(null);
                 dc.CompTick();
                 dp.Drawer.renderer.EnsureGraphicsInitialized();
                 dp.Drawer.renderer.RenderPawnAt(dp.DrawPos);
@@ -4777,7 +4837,7 @@ public static class GameplayValidation
                     ?? throw new InvalidOperationException($"Spawned {cKind} missing CompCrimsonOrdeal.");
                 if (cKind == "LCOrdeal_CrimsonNoon")
                 {
-                    compCrimsonType.GetMethod("NotifyMeleeAttack").Invoke(cc, new object[] { null });
+                    ((ILCMeleeAnimation)cc).TryPlayMeleeAnimation(null);
                     cc.CompTick();
                     cp.Drawer.renderer.EnsureGraphicsInitialized();
                     cp.Drawer.renderer.RenderPawnAt(cp.DrawPos);
@@ -5591,6 +5651,50 @@ public static class GameplayValidation
             ?? throw new InvalidOperationException("Failed to form enclosed containment room.");
     }
 
+    private static void ValidateRoomWandering(Building_AbnormalityContainmentTerminal terminal)
+    {
+        foreach ((string name, string clip) in new[]
+        {
+            ("BigBird", "BigBird_Walk"),
+            ("JudgementBird", "JudgementBird_Walk"),
+            ("ScorchedGirl", "ScorchedGirl_Walk"),
+            ("FragmentOfTheUniverse", "Cosmos_Walk"),
+            ("ScarecrowSearchingForWisdom", "Scarecrow_Walk"),
+            ("FairyFestival", "FairyFestival_Idle")
+        })
+        {
+            if (!terminal.TryCaptureThing(ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(name + "Egg"))))
+                throw new InvalidOperationException($"Cannot capture {name} for wandering test.");
+
+            Pawn pawn = terminal.HeldPawn;
+            var comp = pawn.GetComp<CompAbnormality>();
+            IntVec3 start = pawn.Position;
+            if (!comp.Props.canWanderInContainmentRoom || pawn.GetStatValue(RimWorld.StatDefOf.MoveSpeed) <= 0f)
+                throw new InvalidOperationException($"{name} cannot wander in containment.");
+
+            // 固定目标以免随机待机影响测试。寻路、动画和移动仍由实际游戏推演。
+            IntVec3 dest = terminal.ContainmentRoom.Cells
+                .Where(c => c != terminal.Position && c.Standable(terminal.Map) && c.GetDoor(terminal.Map) == null)
+                .OrderByDescending(c => c.DistanceToSquared(start)).First();
+            pawn.jobs.StartJob(JobMaker.MakeJob(RimWorld.JobDefOf.GotoWander, dest), JobCondition.InterruptForced);
+            bool animated = false;
+            for (int tick = 0; tick < 180 && pawn.Position == start; tick++)
+            {
+                Find.TickManager.DoSingleTick();
+                if (terminal.HeldPawn != pawn || comp.Escaped || pawn.GetRoom() != terminal.ContainmentRoom || pawn.HostileTo(Faction.OfPlayer))
+                    throw new InvalidOperationException($"{name} breached containment during wandering.");
+                if (pawn.pather.Moving && pawn.pather.nextCell != pawn.Position && pawn.Drawer.renderer.CurAnimation?.defName == clip)
+                    animated = true;
+            }
+            if (!animated || pawn.Position == start)
+                throw new InvalidOperationException($"{name} did not move with {clip} in containment.");
+            FinishPendingPaths(terminal.Map);
+            terminal.EjectContents();
+            pawn.Destroy();
+        }
+        Log.Message("[LC17 Validation] GAMEPLAY PASS; RoomWandering; six contained animations");
+    }
+
     private static void ValidateRoomContainment(Map map)
     {
         Pawn worker = SpawnValidationColonist(map, map.Center);
@@ -5736,7 +5840,8 @@ public static class GameplayValidation
                 $"Room HUD active study metrics mismatch: active={terminal1.IsStudySessionActive}, PE={terminal1.ActiveSessionPeCount}, NE={terminal1.ActiveSessionNeCount}, max={terminal1.ActiveSessionMaxBoxes}");
         }
         terminal1.GetInspectString();
-        terminal1.DrawGUIOverlay();
+        Log.Message($"[LC17 Validation] ROOM HUD PASS; layouts={RoomHudValidation.CheckZoomLevels()}");
+        RoomHudValidation.CheckRoom(terminal1);
 
         CompAbnormality oneSinAbn = oneSinHeld.GetComp<CompAbnormality>();
         oneSinAbn.Notify_Studied(worker);
@@ -5756,7 +5861,7 @@ public static class GameplayValidation
 
         terminal1.GetGizmos().ToList();
         terminal1.GetInspectString();
-        terminal1.DrawGUIOverlay();
+        RoomHudValidation.CheckRoom(terminal1);
 
         // 1b) Work assignment preview dialog + Qliphoth Meltdown wave/clear/breach validation
         if (LCAnomalyCore.Defs.SoundDefOf.LC_Sound_QliphothMeltdown_Alert == null
@@ -5825,7 +5930,7 @@ public static class GameplayValidation
                 throw new InvalidOperationException("Meltdown did not allow emergency employee response when no pawns were pre-assigned.");
             }
             terminal1.GetInspectString();
-            terminal1.DrawGUIOverlay();
+            RoomHudValidation.CheckRoom(terminal1);
             meltdownMgr.MapComponentOnGUI();
             terminal1.Notify_StudyStart(worker);
             if (terminal1.IsInMeltdown)
@@ -5886,7 +5991,7 @@ public static class GameplayValidation
             }
         }
 
-        // 2) Wandering biological abnormality (PunishingBird): Three-Birds count guard + wander + escape restores hostility
+        // 2) Stationary biological abnormality (PunishingBird): Three-Birds count guard + idle + escape restores hostility
         Room room2 = BuildTestContainmentRoom(map, out CellRect rect2, out Building_LCContainmentDoor door2);
         IntVec3 term2Pos = new IntVec3(rect2.minX + 1, 0, rect2.maxZ - 1);
         var terminal2 = (Building_AbnormalityContainmentTerminal)ThingMaker.MakeThing(terminalDef);
@@ -5981,9 +6086,13 @@ public static class GameplayValidation
             throw new InvalidOperationException(
                 $"Breached PunishingBird door/unlock checks failed: locked={door2.IsLockedForActiveWork}, canOpenAnyDoor={bird.CanOpenAnyDoor}, doorPawnCanOpen={door2.PawnCanOpen(bird)}, blocksBird={door2.BlocksPawn(bird)}, workerOpen={door2.PawnCanOpen(worker)}");
         }
-        if (!GenHostility.HostileTo(worker, bird) || bird.ThreatDisabled(worker))
+        bool hostileAfterEscape = GenHostility.HostileTo(worker, bird);
+        bool threatDisabledAfterEscape = bird.ThreatDisabled(worker);
+        if (!hostileAfterEscape || threatDisabledAfterEscape)
         {
-            throw new InvalidOperationException("Escaped PunishingBird did not restore hostility / ThreatDisabled=false.");
+            throw new InvalidOperationException($"Escaped PunishingBird hostility={hostileAfterEscape}, threatDisabled={threatDisabledAfterEscape}; " +
+                $"bird={bird.Faction?.def.defName}, downed={bird.Downed}, dead={bird.Dead}, " +
+                $"worker={worker.Faction?.def.defName}, downed={worker.Downed}, dead={worker.Dead}.");
         }
         if ((int)countForestBirds.Invoke(null, new object[] { map }) != breachedBeforeBird + 1)
         {
@@ -6199,6 +6308,8 @@ public static class GameplayValidation
         if (lrPawn.Spawned) lrPawn.DeSpawn();
         if (!lrPawn.Destroyed) lrPawn.Destroy();
 
+        ValidateRoomWandering(terminal2);
+
         Thing portraitEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("PortraitOfAnotherWorldEgg", true));
         if (!terminal2.TryCaptureThing(portraitEgg))
         {
@@ -6224,7 +6335,7 @@ public static class GameplayValidation
         if (!worker.Destroyed) worker.Destroy();
         Find.TickManager.DoSingleTick();
 
-        Log.Message("[LC17 Validation] GAMEPLAY PASS; RoomContainment; door/role/static_OneSin/study_PeBox/wandering_PunishingBird/WellCheers/LittleRed_recall/Portrait_tool");
+        Log.Message("[LC17 Validation] GAMEPLAY PASS; RoomContainment; door/role/static_OneSin/study_PeBox/stationary_PunishingBird/WellCheers/LittleRed_recall/Portrait_tool");
     }
 
     private static void ValidateRoomContainmentAfterLoad(Map map)
@@ -6258,7 +6369,7 @@ public static class GameplayValidation
 
         savedTerminal.GetGizmos().ToList();
         savedTerminal.GetInspectString();
-        savedTerminal.DrawGUIOverlay();
+        RoomHudValidation.CheckRoom(savedTerminal);
         savedTerminal.DrawExtraSelectionOverlays();
         if (map.GetComponent<MapComponent_LCQliphothMeltdown>() == null)
         {

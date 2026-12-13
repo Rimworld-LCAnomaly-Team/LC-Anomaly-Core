@@ -9,12 +9,25 @@ internal sealed class AnimationSampleState : IDisposable
 {
     private readonly Pawn pawn;
     private readonly string clip;
+    private readonly Rot4 originalRotation;
     private readonly Stack<Action> restores = new();
 
     public AnimationSampleState(Pawn pawn, AnimationDef anim)
     {
         this.pawn = pawn;
         clip = anim.defName;
+        originalRotation = pawn.Rotation;
+    }
+
+    internal void Face(Rot4 facing)
+    {
+        pawn.Rotation = facing;
+        // 有些侧视骨架看的是 AI 维护的朝向，不直接读取绘制参数。
+        foreach (string field in new[] { "facingWest", "facingLeft" })
+            if (pawn.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic) != null)
+                Set(pawn, field, facing == Rot4.West);
+        if (clip.StartsWith("DerFreischutz_") && clip is not ("DerFreischutz_Idle" or "DerFreischutz_Work"))
+            Set(pawn.TryGetComp<CompAbnormality>(), "aimingLeft", facing == Rot4.West);
     }
 
     private void Set(object obj, string key, object value)
@@ -64,8 +77,12 @@ internal sealed class AnimationSampleState : IDisposable
             clip.StartsWith("Woodsman_") && !clip.Contains("_Room_") ||
             clip.StartsWith("Cosmos_") && !clip.Contains("Contained") ||
             clip.StartsWith("PunishingBird_Enraged") ||
-            clip is "ScorchedGirl_Attack" or "ScorchedGirl_Walk" or "BigBird_Attract" or "BigBird_Deadshot")
+            clip.StartsWith("NothingThere_") && clip != "NothingThere_DogWork" ||
+            clip is "ScorchedGirl_Attack" or "ScorchedGirl_Walk" or "BigBird_Attract" or "BigBird_Deadshot" or "BigBird_Walk"
+                or "JudgementBird_Walk" or "JudgementBird_Judgement" or "JudgementBird_Standing")
             Set(comp, "escaped", true);
+        if (clip is "DerFreischutz_Ready" or "DerFreischutz_AimHold" or "DerFreischutz_Shoot" or "DerFreischutz_End")
+            Set(comp, "animPhase", clip.EndsWith("_Shoot") ? "Shoot" : clip.EndsWith("_End") ? "End" : "Ready");
         if (clip == "Scarecrow_Drink") Set(comp, "drainTicksLeft", 20);
         if (clip == "Woodsman_EatHeart") Set(comp, "eatHeartTicksLeft", 20);
         if (clip == "ScorchedGirl_Attack") Set(comp, "detonationPrimeTicks", 20);
@@ -91,18 +108,26 @@ internal sealed class AnimationSampleState : IDisposable
             Set(comp, "isRoosterForm", true);
         }
         if (clip.StartsWith("Ppodae_Frenzy")) Set(comp, "escaped", true);
+        if (clip == "NothingThere_TrueGoodbye") Set(comp, "goodbyeSlashTicks", 10);
+        if (clip.StartsWith("NothingThere_Dog") && clip != "NothingThere_DogWork") Set(comp, "currentForm", "Form1_Disguised");
         if (clip.StartsWith("NothingThere_True")) Set(comp, "currentForm", "Form3_TrueForm");
         if (clip.StartsWith("NothingThere_Cocoon")) Set(comp, "currentForm", "Form2_Cocoon");
         if (clip.StartsWith("NothingThere_Disguise"))
         {
+            Set(comp, "currentForm", "Form1_Disguised");
             object info = comp.GetType().GetProperty("DisguiseInfo").GetValue(comp);
             Set(info, "victimPawn", pawn.Map.mapPawns.FreeColonistsSpawned.First());
             Set(info, "hasDisguise", true);
+            var release = comp.GetType().GetMethod("DestroyDisguiseMaterial", BindingFlags.NonPublic | BindingFlags.Instance);
+            restores.Push(() => release.Invoke(comp, null));
+            if (comp.GetType().GetMethod("EnsureDisguiseMaterialInitialized").Invoke(comp, null) == null)
+                throw new InvalidOperationException("Could not bake the sampled disguise.");
         }
     }
 
     public void Dispose()
     {
         while (restores.TryPop(out Action restore)) restore();
+        pawn.Rotation = originalRotation;
     }
 }

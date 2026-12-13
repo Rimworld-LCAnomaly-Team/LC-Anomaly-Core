@@ -82,10 +82,9 @@ namespace LCAnomalyCore.Buildings
 
         private int cachedRoomAnchorId = int.MinValue;
         private int cachedRoomAnchorTick = -999999;
-        private Vector3 cachedRoomTopAnchor;
-        private Vector3 cachedRoomLeftAnchor;
-        private float cachedRoomWidthCells = 5f;
-        private float cachedRoomHeightCells = 5f;
+        private int cachedRoomCellCount;
+        private CellRect cachedHudFloor;
+        private CellRect cachedWestWall;
 
         /// <inheritdoc />
         public Thing UnitThing => this;
@@ -199,6 +198,7 @@ namespace LCAnomalyCore.Buildings
         public override void SpawnSetup(Map map, bool respawningAfterLoad)
         {
             base.SpawnSetup(map, respawningAfterLoad);
+            cachedRoomAnchorId = int.MinValue;
             RefreshCachedEntity();
         }
 
@@ -516,8 +516,7 @@ namespace LCAnomalyCore.Buildings
             meltdownTicksRemaining = meltdownTicksTotal;
 
             string abnoName = HeldPawn?.LabelShortCap ?? LabelCap;
-            WorkNarrationUtility.SpawnNarration(
-                Map,
+            SpawnRoomNarration(
                 DrawPos + new Vector3(0f, 0f, 0.45f),
                 "LC_Meltdown_RoomTriggeredMote".Translate(abnoName),
                 new Color(1.0f, 0.34f, 0.22f));
@@ -536,8 +535,7 @@ namespace LCAnomalyCore.Buildings
             {
                 Defs.SoundDefOf.LC_Sound_QliphothMeltdown_Clear?.PlayOneShot(new TargetInfo(Position, Map));
                 string abnoName = HeldPawn?.LabelShortCap ?? LabelCap;
-                WorkNarrationUtility.SpawnNarration(
-                    Map,
+                SpawnRoomNarration(
                     DrawPos + new Vector3(0f, 0f, 0.45f),
                     "LC_Meltdown_RoomClearedMote".Translate(abnoName),
                     new Color(0.32f, 0.94f, 0.56f));
@@ -618,7 +616,7 @@ namespace LCAnomalyCore.Buildings
                     string startLine = WorkNarrationUtility.ResolveStartLine(studier, HeldPawn, CurWorkType, GetWorkTypeLabel());
                     if (!startLine.NullOrEmpty())
                     {
-                        WorkNarrationUtility.SpawnNarration(Map, GetNarrationSpawnPos(studier), startLine, WorkNarrationUtility.GetWorkTypeAccentColor(CurWorkType));
+                        SpawnRoomNarration(GetNarrationSpawnPos(studier), startLine, WorkNarrationUtility.GetWorkTypeAccentColor(CurWorkType));
                     }
                 }
             }
@@ -667,7 +665,7 @@ namespace LCAnomalyCore.Buildings
                 nextNarrationTick = curTick + Rand.Range(230, 320);
                 if (!midLine.NullOrEmpty())
                 {
-                    WorkNarrationUtility.SpawnNarration(Map, GetNarrationSpawnPos(activeStudier ?? studier), midLine, WorkNarrationUtility.GetWorkTypeAccentColor(CurWorkType));
+                    SpawnRoomNarration(GetNarrationSpawnPos(activeStudier ?? studier), midLine, WorkNarrationUtility.GetWorkTypeAccentColor(CurWorkType));
                 }
             }
         }
@@ -731,7 +729,7 @@ namespace LCAnomalyCore.Buildings
                     string resultLine = WorkNarrationUtility.ResolveResultLine(finishStudier, HeldPawn, result);
                     if (!resultLine.NullOrEmpty())
                     {
-                        WorkNarrationUtility.SpawnNarration(Map, GetNarrationSpawnPos(finishStudier), resultLine, WorkNarrationUtility.GetResultAccentColor(result));
+                        SpawnRoomNarration(GetNarrationSpawnPos(finishStudier), resultLine, WorkNarrationUtility.GetResultAccentColor(result));
                     }
                     Map.GetComponent<GameComponent.MapComponent_LCQliphothMeltdown>()?.Notify_ContainmentWorkCompleted(this);
                 }
@@ -759,6 +757,12 @@ namespace LCAnomalyCore.Buildings
                 workingSustainer.End();
             }
             workingSustainer = null;
+        }
+
+        private void SpawnRoomNarration(Vector3 position, string text, Color accent)
+        {
+            var mote = WorkNarrationUtility.SpawnNarration(Map, position, text, accent);
+            if (mote != null) mote.Terminal = this;
         }
 
         private Vector3 GetNarrationSpawnPos(Pawn studier)
@@ -990,57 +994,93 @@ namespace LCAnomalyCore.Buildings
             }
         }
 
-        private static Vector2 WorldToScreenGUI(Vector3 worldPos)
+        private CellRect GetHudFloor(Room room)
         {
-            Vector2 screenPos = Find.Camera.WorldToScreenPoint(worldPos) / Prefs.UIScale;
-            screenPos.y = Verse.UI.screenHeight - screenPos.y;
-            return screenPos;
+            int tick = Find.TickManager?.TicksGame ?? 0;
+            if (cachedRoomAnchorId == room.ID && cachedRoomCellCount == room.CellCount
+                && tick >= cachedRoomAnchorTick && tick - cachedRoomAnchorTick < 60)
+                return cachedHudFloor;
+
+            int west = Position.x, east = Position.x, south = Position.z, north = Position.z;
+            foreach (IntVec3 c in room.Cells)
+            {
+                west = Math.Min(west, c.x);
+                east = Math.Max(east, c.x);
+                south = Math.Min(south, c.z);
+                north = Math.Max(north, c.z);
+            }
+
+            bool rectangular = (east - west + 1) * (north - south + 1) == room.CellCount;
+            bool Inside(int x, int z) => rectangular || new IntVec3(x, 0, z).GetRoom(Map) == room;
+
+            // 进度条独占西墙最长的连续墙段，避开门和凹形房间的缺口。
+            int run = 0;
+            cachedWestWall = CellRect.Empty;
+            for (int z = south; z <= north; z++)
+            {
+                if (!Inside(west, z) || new IntVec3(west - 1, 0, z).GetDoor(Map) != null)
+                    run = 0;
+                else if (++run > cachedWestWall.Height)
+                    cachedWestWall = new CellRect(west - 1, z - run + 1, 1, run);
+            }
+
+            // 凹形房间的外接矩形可能包含另一间房。取最北一排最长的连续墙段，
+            // 向南扩展到第一个缺口，避免铭牌和旁白跨越分隔墙。
+            if (!rectangular)
+            {
+                int start = west, longest = 0;
+                for (int x = west; x <= east; x++)
+                {
+                    if (!Inside(x, north)) start = x + 1;
+                    else if (x - start + 1 > longest)
+                    {
+                        west = start;
+                        longest = x - start + 1;
+                    }
+                }
+                east = west + longest - 1;
+                for (int z = north - 1; z >= south; z--)
+                {
+                    for (int x = west; x <= east; x++)
+                    {
+                        if (Inside(x, z)) continue;
+                        south = z + 1;
+                        break;
+                    }
+                }
+            }
+
+            cachedRoomAnchorId = room.ID;
+            cachedRoomAnchorTick = tick;
+            cachedRoomCellCount = room.CellCount;
+            cachedHudFloor = new CellRect(west, south, east - west + 1, north - south + 1);
+            return cachedHudFloor;
         }
 
-        private void EnsureRoomHudAnchors()
+        internal ContainmentRoomHudLayout GetRoomHudLayout()
         {
-            int curTick = Find.TickManager?.TicksGame ?? 0;
             Room room = ContainmentRoom;
-            int roomId = (room != null && !room.TouchesMapEdge && !room.PsychologicallyOutdoors) ? room.ID : -1;
+            if (HeldPawn == null || room == null || room.TouchesMapEdge || room.PsychologicallyOutdoors)
+                return default;
 
-            if (roomId == cachedRoomAnchorId && curTick - cachedRoomAnchorTick < 60 && cachedRoomAnchorTick != -999999)
+            CellRect cells = GetHudFloor(room);
+            Vector2 nw = new Vector3(cells.minX, 0f, cells.maxZ + 1f).MapToUIPosition();
+            Vector2 se = new Vector3(cells.maxX + 1f, 0f, cells.minZ).MapToUIPosition();
+            Rect floor = Rect.MinMaxRect(nw.x, nw.y, se.x, se.y);
+            float cell = floor.height / cells.Height;
+            bool selected = Find.Selector != null && (Find.Selector.IsSelected(this) || Find.Selector.IsSelected(HeldPawn));
+            bool critical = cachedEntity?.QliphothEnabled == true && QliphothCounter <= 1;
+            bool showDistant = critical || (cell >= 9f && (isStudySessionActive || selected));
+            bool showGauge = !IsHoldingTool && activeSessionMaxBoxes > 0
+                && (isStudySessionActive || (Find.TickManager?.TicksGame ?? 0) <= resultDisplayUntilTick);
+            Rect westWall = default;
+            if (showGauge && !cachedWestWall.IsEmpty)
             {
-                return;
+                Vector2 top = new Vector3(cachedWestWall.minX, 0f, cachedWestWall.maxZ + 1f).MapToUIPosition();
+                westWall = new Rect(top.x, top.y, floor.width / cells.Width, cachedWestWall.Height * cell);
             }
-
-            cachedRoomAnchorId = roomId;
-            cachedRoomAnchorTick = curTick;
-
-            if (roomId >= 0)
-            {
-                int minX = int.MaxValue;
-                int maxX = int.MinValue;
-                int minZ = int.MaxValue;
-                int maxZ = int.MinValue;
-                bool any = false;
-                foreach (IntVec3 c in room.Cells)
-                {
-                    any = true;
-                    if (c.x < minX) minX = c.x;
-                    if (c.x > maxX) maxX = c.x;
-                    if (c.z < minZ) minZ = c.z;
-                    if (c.z > maxZ) maxZ = c.z;
-                }
-
-                if (any)
-                {
-                    cachedRoomWidthCells = (maxX - minX + 1) + 2f;
-                    cachedRoomHeightCells = (maxZ - minZ + 1) + 2f;
-                    cachedRoomTopAnchor = new Vector3((minX + maxX + 1f) * 0.5f, 0f, maxZ + 2.02f);
-                    cachedRoomLeftAnchor = new Vector3(minX - 1.05f, 0f, (minZ + maxZ + 1f) * 0.5f);
-                    return;
-                }
-            }
-
-            cachedRoomWidthCells = 3f;
-            cachedRoomHeightCells = 3f;
-            cachedRoomTopAnchor = DrawPos + new Vector3(0f, 0f, 0.85f);
-            cachedRoomLeftAnchor = DrawPos + new Vector3(-0.75f, 0f, 0f);
+            return ContainmentRoomHudLayout.Calculate(floor, cell, CompWorkable?.UIAllowed ?? true, showDistant,
+                IsInMeltdown, westWall, !isStudySessionActive && lastStudyResult.HasValue, activeSessionNeCount > 0);
         }
 
         private string GetWorkTypeLabel()
@@ -1069,369 +1109,296 @@ namespace LCAnomalyCore.Buildings
         public override void DrawGUIOverlay()
         {
             base.DrawGUIOverlay();
-            if (HeldPawn == null || Find.Camera == null)
-            {
+            if (HeldPawn == null || Find.Camera == null || Event.current?.type != EventType.Repaint)
                 return;
-            }
 
-            EnsureRoomHudAnchors();
-            Vector2 topScreen = WorldToScreenGUI(cachedRoomTopAnchor);
-            bool topVisible = topScreen.x >= -180f && topScreen.x <= Verse.UI.screenWidth + 180f
-                && topScreen.y >= -100f && topScreen.y <= Verse.UI.screenHeight + 100f;
-
-            float cellPx = (Find.CameraDriver != null && Find.CameraDriver.CellSizePixels > 0.1f)
-                ? Find.CameraDriver.CellSizePixels
-                : 42f;
-            float roomScreenW = Mathf.Max(3f, cachedRoomWidthCells) * cellPx;
-            float roomScreenH = Mathf.Max(3f, cachedRoomHeightCells) * cellPx;
-            bool isSelected = Find.Selector != null && (Find.Selector.IsSelected(this) || (HeldPawn != null && Find.Selector.IsSelected(HeldPawn)));
-
-            bool showDetailRow = CompWorkable == null || CompWorkable.UIAllowed;
-            bool isMelting = IsInMeltdown;
-            string riskTag = cachedEntity?.AbnormalityCategory?.defName;
-            Color riskColor = GetRiskBadgeColor(riskTag);
-            bool qliphothEnabled = cachedEntity != null && cachedEntity.QliphothEnabled;
-            bool qliphothCritical = isMelting || (qliphothEnabled && QliphothCounter <= 1);
-            Color qliphothNumColor = qliphothCritical
-                ? new Color(1.0f, 0.941f, 0.933f)
-                : new Color(0.980f, 0.949f, 0.588f);
-            string qDisplay = qliphothEnabled ? QliphothCounter.ToString() : "-";
+            var layout = GetRoomHudLayout();
+            var screen = new Rect(0f, 0f, Verse.UI.screenWidth, Verse.UI.screenHeight);
+            bool onHeader = screen.Overlaps(layout.Header) || screen.Overlaps(layout.Counter);
+            bool onGauge = screen.Overlaps(layout.Gauge) || screen.Overlaps(layout.Readout) || screen.Overlaps(layout.Result);
+            bool onWarning = screen.Overlaps(layout.Warning);
+            if (!onHeader && !onGauge && !onWarning) return;
 
             GameFont oldFont = Text.Font;
             TextAnchor oldAnchor = Text.Anchor;
             Color oldColor = GUI.color;
+            bool oldWrap = Text.WordWrap;
             try
             {
-                if (topVisible)
+                Text.WordWrap = false;
+                if (onHeader)
                 {
-                    if (cellPx < 17f)
-                    {
-                        // Tier 3 (Ultra-far zoom): hide wide bar; show only a compact Qliphoth pod when melting, critical, working, or selected
-                        if ((isMelting || qliphothCritical || isStudySessionActive || isSelected) && (cellPx >= 9f || qliphothCritical || isMelting))
-                        {
-                            float qPodSize = 20f;
-                            Rect qPodRect = new Rect(topScreen.x - qPodSize * 0.5f, topScreen.y - qPodSize - 2f, qPodSize, qPodSize);
-                            GUI.color = Color.white;
-                            Texture2D qTex = qliphothCritical ? (TexQliphothAlertFrame ?? TexQliphothFrame) : TexQliphothFrame;
-                            GUI.DrawTexture(qPodRect, qTex ?? BaseContent.WhiteTex);
-                            Text.Font = GameFont.Tiny;
-                            Text.Anchor = TextAnchor.MiddleCenter;
-                            GUI.color = qliphothNumColor;
-                            Widgets.Label(new Rect(qPodRect.x, qPodRect.y + qPodSize * 0.0625f, qPodRect.width, qPodRect.height), qDisplay);
-
-                            if (isMelting)
-                            {
-                                Rect miniBadge = new Rect(qPodRect.center.x - 22f, qPodRect.y - 16f, 44f, 14f);
-                                DrawMeltdownRoomBanner(miniBadge, isCompact: true);
-                            }
-                        }
-                    }
-                    else if (cellPx < 30f || roomScreenW < 150f || !showDetailRow)
-                    {
-                        // Tier 2 and detail-off share one inked strip and docked counter.
-                        bool detailOff = cellPx >= 30f && roomScreenW >= 150f;
-                        float detailScale = detailOff ? Mathf.Clamp(cellPx / 46f, 0.75f, 1.75f) : 1f;
-                        float tagH = detailOff ? Mathf.Round(Mathf.Clamp(26f * detailScale, 22f, 44f)) : 21f;
-                        float qPodSize = tagH;
-                        float mainW = Mathf.Round(detailOff
-                            ? Mathf.Clamp(roomScreenW * 0.80f, 124f, 360f)
-                            : Mathf.Clamp(roomScreenW * 1.08f, 78f, 132f));
-                        float overlap = Mathf.Round(mainW * 0.03f);
-                        float totalW = mainW + qPodSize - overlap;
-                        Rect stripRect = new Rect(topScreen.x - totalW * 0.5f, topScreen.y - tagH - 3f, mainW, tagH);
-                        Rect qPodRect = new Rect(stripRect.xMax - overlap, stripRect.y, qPodSize, qPodSize);
-
-                        if (isMelting)
-                        {
-                            float compactMeltH = detailOff ? Mathf.Round(Mathf.Clamp(18f * detailScale, 16f, 28f)) : 16f;
-                            DrawMeltdownRoomBanner(new Rect(stripRect.x, stripRect.y - compactMeltH - 2f, totalW, compactMeltH), isCompact: true);
-                        }
-
-                        DrawCompactHeaderFrame(stripRect);
-                        GUI.color = Color.white;
-                        Widgets.DrawBoxSolid(new Rect(stripRect.x + 4f, stripRect.y + 5f, 2f, tagH - 10f), riskColor);
-                        float nameX = stripRect.x + 9f;
-                        if (detailOff && mainW >= 140f)
-                        {
-                            float rH = Mathf.Round(tagH * 0.68f);
-                            Rect riskRect = new Rect(nameX, stripRect.center.y - rH * 0.5f, Mathf.Round(rH * 2.5f), rH);
-                            DrawRiskBadge(riskRect, riskTag, riskColor);
-                            nameX = riskRect.xMax + Mathf.Round(3f * Mathf.Min(detailScale, 1.4f));
-                        }
-
-                        bool showCompactPe = !IsHoldingTool && mainW >= 106f;
-                        float rightEdge = stripRect.x + mainW * 0.92f;
-                        float peScale = detailOff ? Mathf.Min(detailScale, 1.4f) : 1f;
-                        float peWidth = showCompactPe ? Mathf.Clamp((24f + PeBoxCounter.ToString().Length * 5f) * peScale, 34f, 84f) : 0f;
-                        Text.Font = (detailOff && tagH >= 32f) ? GameFont.Small : GameFont.Tiny;
-                        Text.Anchor = TextAnchor.MiddleLeft;
-                        GUI.color = new Color(0.965f, 0.949f, 0.871f);
-                        Widgets.LabelFit(new Rect(nameX, stripRect.y + 2f, Mathf.Max(12f, rightEdge - peWidth - nameX - 3f), tagH - 4f), HeldPawn.LabelShortCap);
-                        if (showCompactPe)
-                        {
-                            Text.Anchor = TextAnchor.MiddleRight;
-                            GUI.color = new Color(0.169f, 0.941f, 0.627f);
-                            Widgets.LabelFit(new Rect(rightEdge - peWidth, stripRect.y + 2f, peWidth, tagH - 4f), $"PE:{PeBoxCounter}");
-                        }
-
-                        GUI.color = Color.white;
-                        Texture2D qTex = qliphothCritical ? (TexQliphothAlertFrame ?? TexQliphothFrame) : TexQliphothFrame;
-                        GUI.DrawTexture(qPodRect, qTex ?? BaseContent.WhiteTex);
-                        Text.Font = (detailOff && qPodSize >= 32f) ? GameFont.Small : GameFont.Tiny;
-                        Text.Anchor = TextAnchor.MiddleCenter;
-                        GUI.color = qliphothNumColor;
-                        float compactQScale = (detailOff && qPodSize >= 32f) ? Mathf.Clamp(qPodSize / 34f, 1.0f, 1.35f) : 1.0f;
-                        DrawCenteredScaledLabel(new Rect(qPodRect.x, qPodRect.y + qPodSize * 0.0625f, qPodRect.width, qPodRect.height), qDisplay, compactQScale);
-                    }
-                    else
-                    {
-                        // Tier 1 (Close / Normal zoom): dual-deck RoomHeaderFrame continuously scaled to zoom & room width
-                        float scale = Mathf.Clamp(cellPx / 46f, 0.68f, 1.85f);
-                        float qPodSize = Mathf.Round(Mathf.Clamp(56f * scale, 36f, 102f));
-                        float roomCapFactor = cellPx <= 50f ? 1.18f : Mathf.Lerp(1.18f, 0.88f, Mathf.InverseLerp(50f, 95f, cellPx));
-                        float maxTotalW = Mathf.Clamp(roomScreenW * roomCapFactor, 178f, 560f);
-                        const float overlapRatio = 0.03f;
-                        float maxMainW = Mathf.Max(146f, (maxTotalW - qPodSize) / (1f - overlapRatio));
-                        float mainWidth = Mathf.Round(Mathf.Clamp(232f * scale, 146f, maxMainW));
-                        float height = Mathf.Round(Mathf.Clamp(64f * scale, 48f, 114f));
-                        float overlap = Mathf.Round(mainWidth * overlapRatio);
-                        float totalWidth = mainWidth + qPodSize - overlap;
-
-                        Rect mainRect = new Rect(topScreen.x - totalWidth * 0.5f, topScreen.y - height - 3f, mainWidth, height);
-                        Rect qPodRect = new Rect(mainRect.xMax - overlap, mainRect.center.y - qPodSize * 0.5f, qPodSize, qPodSize);
-
-                        if (isMelting)
-                        {
-                            float meltH = Mathf.Round(Mathf.Clamp(28f * scale, 24f, 48f));
-                            DrawMeltdownRoomBanner(new Rect(mainRect.x, mainRect.y - meltH - 3f, mainWidth, meltH), isCompact: false);
-                        }
-
-                        GUI.color = Color.white;
-                        GUI.DrawTexture(mainRect, TexRoomHeaderFrame ?? BaseContent.WhiteTex);
-
-                        bool useLargeHud = height >= 84f && mainWidth >= 300f;
-                        bool useSmallFont = height >= 50f && mainWidth >= 190f;
-                        // Native cavity x=38..461, y=23..112; cables begin at x=472.
-                        float padX = Mathf.Round(mainWidth * 0.08f);
-                        float padY = Mathf.Round(height * 0.20f);
-                        float innerW = Mathf.Round(mainWidth * 0.90f) - padX;
-                        float bayGap = Mathf.Round(height * 0.055f);
-                        float bayH = height * 0.30f;
-                        Rect upperRect = new Rect(mainRect.x + padX, mainRect.y + padY, innerW, bayH);
-                        float riskH = Mathf.Min(bayH * 0.94f, Mathf.Round(20f * scale));
-                        Rect riskRect = new Rect(upperRect.x, upperRect.center.y - riskH * 0.5f, Mathf.Round(riskH * 2.5f), riskH);
-                        DrawRiskBadge(riskRect, riskTag, riskColor);
-                        float nameX = riskRect.xMax + Mathf.Round(4f * scale);
-
-                        Text.Font = useLargeHud ? GameFont.Medium : (useSmallFont ? GameFont.Small : GameFont.Tiny);
-                        Text.Anchor = TextAnchor.MiddleLeft;
-                        GUI.color = new Color(0.965f, 0.949f, 0.871f);
-                        Widgets.LabelFit(new Rect(nameX, upperRect.y, upperRect.xMax - nameX, upperRect.height), HeldPawn.LabelShortCap);
-
-                        // Lower Deck: work label, discrete PE counter and angular status stamp.
-                        Rect lowerRect = new Rect(mainRect.x + padX, mainRect.y + padY + bayH + bayGap, innerW, bayH);
-                        float curX = lowerRect.x;
-
-                        float statusW = Mathf.Round(Mathf.Clamp(48f * scale, 36f, 94f));
-                        float workIconSize = Mathf.Min(bayH * 0.88f, Mathf.Round(17f * scale));
-                        float peIconSize = Mathf.Min(bayH * 0.86f, Mathf.Round(16f * scale));
-                        float peNumW = IsHoldingTool ? 0f : Mathf.Round(Mathf.Clamp(32f * scale, 23f, 66f));
-                        float gap = Mathf.Round(Mathf.Clamp(4f * scale, 3f, 8f));
-                        float iconGap = Mathf.Round(gap * 0.75f);
-                        float rightReserved = statusW + gap + (IsHoldingTool ? 0f : (peIconSize + iconGap + peNumW + gap));
-
-                        if (!IsHoldingTool)
-                        {
-                            Texture2D workIcon = GetWorkTypeIcon(CurWorkType);
-                            if (workIcon != null)
-                            {
-                                GUI.color = Color.white;
-                                GUI.DrawTexture(new Rect(curX, lowerRect.center.y - workIconSize * 0.5f, workIconSize, workIconSize), workIcon);
-                                curX += workIconSize + iconGap;
-                            }
-                        }
-
-                        string workText = GetWorkTypeLabel();
-                        Text.Font = (height >= 94f && mainWidth >= 340f) ? GameFont.Medium : (useSmallFont ? GameFont.Small : GameFont.Tiny);
-                        Text.Anchor = TextAnchor.MiddleLeft;
-                        GUI.color = new Color(0.980f, 0.949f, 0.588f);
-                        float workWidth = Mathf.Max(12f, lowerRect.xMax - rightReserved - curX);
-                        Widgets.LabelFit(new Rect(curX, lowerRect.y, workWidth, lowerRect.height), workText);
-                        curX += workWidth + gap;
-
-                        if (!IsHoldingTool)
-                        {
-                            Texture2D peIcon = TexPeBoxIcon;
-                            if (peIcon != null)
-                            {
-                                GUI.color = Color.white;
-                                GUI.DrawTexture(new Rect(curX, lowerRect.center.y - peIconSize * 0.5f, peIconSize, peIconSize), peIcon);
-                                curX += peIconSize + iconGap;
-                            }
-
-                            GUI.color = new Color(0.169f, 0.941f, 0.627f);
-                            Widgets.LabelFit(new Rect(curX, lowerRect.y, peNumW, lowerRect.height), PeBoxCounter.ToString());
-                        }
-
-                        string statusTag;
-                        Color statusColor;
-                        if (IsHoldingTool)
-                        {
-                            statusTag = HeldToolComp.IsOnCooldown
-                                ? "LC_ContainmentRoom_HudCooldown".Translate().ToString()
-                                : "LC_ContainmentRoom_HudReady".Translate().ToString();
-                            statusColor = HeldToolComp.IsOnCooldown
-                                ? new Color(0.949f, 0.231f, 0.212f)
-                                : new Color(0.169f, 0.941f, 0.627f);
-                        }
-                        else if (isStudySessionActive)
-                        {
-                            statusTag = "LC_ContainmentRoom_HudWork".Translate().ToString();
-                            statusColor = new Color(0.980f, 0.949f, 0.588f);
-                        }
-                        else if (CompAssignable != null && CompAssignable.AssignedPawns.Any())
-                        {
-                            statusTag = "LC_ContainmentRoom_HudAuto".Translate().ToString();
-                            statusColor = new Color(0.937f, 0.898f, 0.541f);
-                        }
-                        else if (CompAbnormalityStudiable != null && CompAbnormalityStudiable.TicksTilNextStudy <= 0)
-                        {
-                            statusTag = "LC_ContainmentRoom_HudReady".Translate().ToString();
-                            statusColor = new Color(0.169f, 0.941f, 0.627f);
-                        }
-                        else
-                        {
-                            statusTag = "LC_ContainmentRoom_HudWait".Translate().ToString();
-                            statusColor = new Color(0.52f, 0.54f, 0.38f);
-                        }
-
-                        float stH = Mathf.Min(bayH - 2f, Mathf.Round(19f * scale));
-                        Rect statusPillRect = new Rect(lowerRect.xMax - statusW, lowerRect.center.y - stH * 0.5f, statusW, stH);
-                        DrawAngularHudTag(statusPillRect, statusColor);
-                        GUI.color = statusColor;
-                        Text.Font = useLargeHud ? GameFont.Small : GameFont.Tiny;
-                        Text.Anchor = TextAnchor.MiddleCenter;
-                        Widgets.LabelFit(statusPillRect, statusTag);
-
-                        // Right attached Qliphoth Counter Pod
-                        GUI.color = Color.white;
-                        Texture2D qTex = qliphothCritical ? (TexQliphothAlertFrame ?? TexQliphothFrame) : TexQliphothFrame;
-                        GUI.DrawTexture(qPodRect, qTex ?? BaseContent.WhiteTex);
-                        Text.Font = useSmallFont ? GameFont.Medium : GameFont.Small;
-                        Text.Anchor = TextAnchor.MiddleCenter;
-                        GUI.color = qliphothNumColor;
-                        float qNumScale = Mathf.Clamp(qPodSize / 56f, 1.0f, 1.65f);
-                        DrawCenteredScaledLabel(new Rect(qPodRect.x, qPodRect.y + qPodSize * 0.0625f, qPodRect.width, qPodRect.height), qDisplay, qNumScale);
-                    }
+                    string riskTag = cachedEntity?.AbnormalityCategory?.defName;
+                    if (layout.Detailed)
+                        DrawDetailedHeader(layout.Header, riskTag);
+                    else if (layout.Header.width > 0f)
+                        DrawCompactHeader(layout.Header, riskTag);
+                    DrawRoomCounter(layout.Counter);
                 }
-
-                // Left-Edge Vertical PE-Box / NE-Box Live Energy Gauge during active work & brief post-work result hold
-                int curTick = Find.TickManager?.TicksGame ?? 0;
-                bool showGauge = cellPx >= 18f
-                    && !IsHoldingTool
-                    && activeSessionMaxBoxes > 0
-                    && (isStudySessionActive || curTick <= resultDisplayUntilTick);
-
-                if (showGauge)
-                {
-                    Vector2 leftScreen = WorldToScreenGUI(cachedRoomLeftAnchor);
-                    if (leftScreen.x >= -80f && leftScreen.x <= Verse.UI.screenWidth + 80f
-                        && leftScreen.y >= -120f && leftScreen.y <= Verse.UI.screenHeight + 120f)
-                    {
-                        int maxBoxes = Mathf.Max(1, activeSessionMaxBoxes);
-                        int peCount = Mathf.Clamp(activeSessionPeCount, 0, maxBoxes);
-                        int neCount = Mathf.Clamp(activeSessionNeCount, 0, maxBoxes - peCount);
-
-                        float barWidth = Mathf.Round(Mathf.Clamp(cellPx * 0.54f, 16f, 46f));
-                        float barHeight = Mathf.Round(Mathf.Clamp(roomScreenH * 0.78f, 64f, 360f));
-                        Rect barRect = new Rect(leftScreen.x - barWidth - 4f, leftScreen.y - barHeight * 0.5f, barWidth, barHeight);
-
-                        GUI.color = Color.white;
-                        GUI.DrawTexture(barRect, TexEnergyBarFrame ?? BaseContent.WhiteTex);
-
-                        float padX = Mathf.Round(barWidth * 0.1406f);
-                        float padY = Mathf.Round(barHeight * 0.0547f);
-                        Rect trackRect = new Rect(barRect.x + padX, barRect.y + padY, barRect.width - padX * 2f, barRect.height - padY * 2f);
-                        float slotH = trackRect.height / maxBoxes;
-                        float cellGap = slotH > 5f ? 0.8f : 0.3f;
-
-                        // Slots 0..maxBoxes-1 counted from bottom (0) to top (maxBoxes - 1)
-                        for (int s = 0; s < maxBoxes; s++)
-                        {
-                            float slotY = trackRect.yMax - (s + 1) * slotH;
-                            Rect cellRect = new Rect(trackRect.x, slotY + cellGap * 0.5f, trackRect.width, Mathf.Max(1.5f, slotH - cellGap));
-
-                            Texture2D segTex;
-                            if (s < peCount)
-                            {
-                                segTex = TexEnergyCubePE ?? BaseContent.WhiteTex;
-                            }
-                            else if (s >= maxBoxes - neCount)
-                            {
-                                segTex = TexEnergyCubeNE ?? BaseContent.WhiteTex;
-                            }
-                            else
-                            {
-                                segTex = TexEnergyCubeEmpty ?? BaseContent.WhiteTex;
-                            }
-
-                            GUI.color = Color.white;
-                            GUI.DrawTexture(cellRect, segTex);
-                        }
-
-                        // Bad/Normal and Normal/Good threshold tick lines
-                        CompProperties_PeBoxProduce peProps = cachedEntity?.PeBoxComp?.Props;
-                        if (peProps != null)
-                        {
-                            int badThreshold = Mathf.Clamp(peProps.amountProdueRangeNormal.min, 1, maxBoxes);
-                            int goodThreshold = Mathf.Clamp(peProps.amountProdueRangeNormal.max + 1, 1, maxBoxes);
-
-                            float badLineY = trackRect.yMax - badThreshold * slotH;
-                            float goodLineY = trackRect.yMax - goodThreshold * slotH;
-
-                            DrawGaugeThreshold(barRect, badLineY, new Color(0.961f, 0.608f, 0.137f));
-                            DrawGaugeThreshold(barRect, goodLineY, new Color(0.157f, 0.941f, 0.596f));
-                        }
-
-                        // Opaque ink tag keeps the readout legible on all terrain.
-                        bool largeReadout = barWidth >= 34f;
-                        float lineH = largeReadout ? 20f : 15f;
-                        float tagW = Mathf.Max(42f, barWidth + 18f);
-                        float tagH = neCount > 0 ? (lineH * 2f + 4f) : (lineH + 4f);
-                        Rect readoutRect = new Rect(barRect.center.x - tagW * 0.5f, barRect.yMax + 3f, tagW, tagH);
-                        GUI.color = Color.white;
-                        Widgets.DrawBoxSolid(new Rect(readoutRect.x + 2f, readoutRect.y, readoutRect.width - 4f, readoutRect.height), new Color(0.027f, 0.027f, 0.035f));
-                        Widgets.DrawBoxSolid(new Rect(readoutRect.x, readoutRect.y + 2f, readoutRect.width, readoutRect.height - 4f), new Color(0.027f, 0.027f, 0.035f));
-                        Widgets.DrawBoxSolid(new Rect(readoutRect.x + 3f, readoutRect.y, readoutRect.width - 6f, 1f), new Color(0.937f, 0.898f, 0.541f));
-                        Text.Font = largeReadout ? GameFont.Small : GameFont.Tiny;
-                        Text.Anchor = TextAnchor.MiddleCenter;
-                        GUI.color = new Color(0.157f, 0.941f, 0.596f);
-                        Widgets.Label(new Rect(readoutRect.x, readoutRect.y + 2f, readoutRect.width, lineH), $"+{peCount}");
-                        if (neCount > 0)
-                        {
-                            GUI.color = new Color(0.949f, 0.231f, 0.212f);
-                            Widgets.Label(new Rect(readoutRect.x, readoutRect.y + 2f + lineH, readoutRect.width, lineH), $"-{neCount}");
-                        }
-
-                        // Post-work final result face badge above gauge
-                        if (!isStudySessionActive && lastStudyResult.HasValue)
-                        {
-                            Texture2D badgeTex = GetResultBadgeTexture(lastStudyResult.Value);
-                            if (badgeTex != null)
-                            {
-                                float badgeSize = Mathf.Round(Mathf.Clamp(barWidth * 1.15f, 18f, 52f));
-                                GUI.color = Color.white;
-                                GUI.DrawTexture(new Rect(barRect.center.x - badgeSize * 0.5f, barRect.y - badgeSize - 4f, badgeSize, badgeSize), badgeTex);
-                            }
-                        }
-                    }
-                }
+                if (onWarning)
+                    DrawMeltdownRoomBanner(layout.Warning, !layout.Detailed);
+                if (onGauge)
+                    DrawRoomGauge(layout);
             }
             finally
             {
                 Text.Font = oldFont;
                 Text.Anchor = oldAnchor;
+                Text.WordWrap = oldWrap;
                 GUI.color = oldColor;
+            }
+        }
+
+        private void DrawCompactHeader(Rect rect, string riskTag)
+        {
+            DrawCompactHeaderFrame(rect);
+            Color riskColor = GetRiskBadgeColor(riskTag);
+            float nameX = rect.x + 9f;
+            float right = rect.x + rect.width * 0.92f;
+            float badgeHeight = Mathf.Min(0.68f * rect.height, (right - nameX - 60f) / 2.5f);
+            if (badgeHeight >= 12f)
+            {
+                Rect badge = new Rect(nameX, rect.center.y - badgeHeight * 0.5f, badgeHeight * 2.5f, badgeHeight);
+                DrawRiskBadge(badge, riskTag, riskColor);
+                nameX = badge.xMax + 3f;
+            }
+            else
+            {
+                Widgets.DrawBoxSolid(new Rect(rect.x + 4f, rect.y + 5f, 2f, rect.height - 10f), riskColor);
+            }
+
+            Text.Font = rect.height >= 32f ? GameFont.Small : GameFont.Tiny;
+            string name = HeldPawn.LabelShortCap;
+            if (!IsHoldingTool && right - nameX > 96f)
+            {
+                string pe = $"PE:{PeBoxCounter}";
+                float peWidth = Mathf.Ceil(Text.CalcSize(pe).x) + 2f;
+                if (right - nameX >= Text.CalcSize(name).x + peWidth + 6f)
+                {
+                    Text.Anchor = TextAnchor.MiddleRight;
+                    GUI.color = new Color(0.169f, 0.941f, 0.627f);
+                    Widgets.Label(new Rect(right - peWidth, rect.y, peWidth, rect.height), pe);
+                    right -= peWidth + 6f;
+                }
+            }
+            Text.Anchor = TextAnchor.MiddleLeft;
+            GUI.color = new Color(0.965f, 0.949f, 0.871f);
+            Widgets.LabelFit(new Rect(nameX, rect.y, right - nameX, rect.height), name);
+        }
+
+        private void DrawRoomCounter(Rect rect)
+        {
+            bool enabled = cachedEntity?.QliphothEnabled == true;
+            bool critical = IsInMeltdown || (enabled && QliphothCounter <= 1);
+            GUI.color = Color.white;
+            Texture2D frame = critical ? (TexQliphothAlertFrame ?? TexQliphothFrame) : TexQliphothFrame;
+            GUI.DrawTexture(rect, frame ?? BaseContent.WhiteTex);
+            if (rect.width < 14f) return;
+            float size = rect.width;
+            Text.Font = size >= 44f ? GameFont.Medium : (size >= 28f ? GameFont.Small : GameFont.Tiny);
+            Text.Anchor = TextAnchor.MiddleCenter;
+            GUI.color = critical ? new Color(1f, 0.941f, 0.933f) : new Color(0.980f, 0.949f, 0.588f);
+            rect.yMin += size * 0.125f;
+            DrawCenteredScaledLabel(rect, enabled ? QliphothCounter.ToString() : "-", Mathf.Clamp(size / 56f, 1f, 1.65f));
+        }
+
+        private void DrawDetailedHeader(Rect mainRect, string riskTag)
+        {
+            float height = mainRect.height;
+            float mainWidth = mainRect.width;
+            float scale = height / 64f;
+            Color riskColor = GetRiskBadgeColor(riskTag);
+            GUI.color = Color.white;
+            GUI.DrawTexture(mainRect, TexRoomHeaderFrame ?? BaseContent.WhiteTex);
+
+            bool useLargeHud = height >= 84f && mainWidth >= 300f;
+            bool useSmallFont = height >= 50f && mainWidth >= 190f;
+            // Native cavity x=38..461, y=23..112; cables begin at x=472.
+            float padX = Mathf.Round(mainWidth * 0.08f);
+            float padY = Mathf.Round(height * 0.20f);
+            float innerW = Mathf.Round(mainWidth * 0.90f) - padX;
+            float bayGap = Mathf.Round(height * 0.055f);
+            float bayH = height * 0.30f;
+            Rect upperRect = new Rect(mainRect.x + padX, mainRect.y + padY, innerW, bayH);
+            float riskH = Mathf.Min(bayH * 0.94f, Mathf.Round(20f * scale));
+            Rect riskRect = new Rect(upperRect.x, upperRect.center.y - riskH * 0.5f, Mathf.Round(riskH * 2.5f), riskH);
+            DrawRiskBadge(riskRect, riskTag, riskColor);
+            float nameX = riskRect.xMax + Mathf.Round(4f * scale);
+
+            Text.Font = useLargeHud ? GameFont.Medium : (useSmallFont ? GameFont.Small : GameFont.Tiny);
+            Text.Anchor = TextAnchor.MiddleLeft;
+            GUI.color = new Color(0.965f, 0.949f, 0.871f);
+            Widgets.LabelFit(new Rect(nameX, upperRect.y, upperRect.xMax - nameX, upperRect.height), HeldPawn.LabelShortCap);
+
+            // Lower Deck: work label, discrete PE counter and angular status stamp.
+            Rect lowerRect = new Rect(mainRect.x + padX, mainRect.y + padY + bayH + bayGap, innerW, bayH);
+            float curX = lowerRect.x;
+
+            float statusW = Mathf.Round(Mathf.Clamp(48f * scale, 45f, 94f));
+            float workIconSize = Mathf.Min(bayH * 0.88f, Mathf.Round(17f * scale));
+            float peIconSize = Mathf.Min(bayH * 0.86f, Mathf.Round(16f * scale));
+            float peNumW = IsHoldingTool ? 0f : Mathf.Round(Mathf.Clamp(32f * scale, 23f, 66f));
+            float gap = Mathf.Round(Mathf.Clamp(4f * scale, 3f, 8f));
+            float iconGap = Mathf.Round(gap * 0.75f);
+            float rightReserved = statusW + gap + (IsHoldingTool ? 0f : (peIconSize + iconGap + peNumW + gap));
+
+            if (!IsHoldingTool)
+            {
+                Texture2D workIcon = GetWorkTypeIcon(CurWorkType);
+                if (workIcon != null)
+                {
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(new Rect(curX, lowerRect.center.y - workIconSize * 0.5f, workIconSize, workIconSize), workIcon);
+                    curX += workIconSize + iconGap;
+                }
+            }
+
+            string workText = GetWorkTypeLabel();
+            Text.Font = (height >= 94f && mainWidth >= 340f) ? GameFont.Medium : (useSmallFont ? GameFont.Small : GameFont.Tiny);
+            Text.Anchor = TextAnchor.MiddleLeft;
+            GUI.color = new Color(0.980f, 0.949f, 0.588f);
+            float workWidth = Mathf.Max(12f, lowerRect.xMax - rightReserved - curX);
+            Widgets.LabelFit(new Rect(curX, lowerRect.y, workWidth, lowerRect.height), workText);
+            curX += workWidth + gap;
+
+            if (!IsHoldingTool)
+            {
+                Texture2D peIcon = TexPeBoxIcon;
+                if (peIcon != null)
+                {
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(new Rect(curX, lowerRect.center.y - peIconSize * 0.5f, peIconSize, peIconSize), peIcon);
+                    curX += peIconSize + iconGap;
+                }
+
+                GUI.color = new Color(0.169f, 0.941f, 0.627f);
+                Widgets.LabelFit(new Rect(curX, lowerRect.y, peNumW, lowerRect.height), PeBoxCounter.ToString());
+            }
+
+            string statusTag;
+            Color statusColor;
+            if (IsHoldingTool)
+            {
+                statusTag = HeldToolComp.IsOnCooldown
+                    ? "LC_ContainmentRoom_HudCooldown".Translate().ToString()
+                    : "LC_ContainmentRoom_HudReady".Translate().ToString();
+                statusColor = HeldToolComp.IsOnCooldown
+                    ? new Color(0.949f, 0.231f, 0.212f)
+                    : new Color(0.169f, 0.941f, 0.627f);
+            }
+            else if (isStudySessionActive)
+            {
+                statusTag = "LC_ContainmentRoom_HudWork".Translate().ToString();
+                statusColor = new Color(0.980f, 0.949f, 0.588f);
+            }
+            else if (CompAssignable != null && CompAssignable.AssignedPawns.Any())
+            {
+                statusTag = "LC_ContainmentRoom_HudAuto".Translate().ToString();
+                statusColor = new Color(0.937f, 0.898f, 0.541f);
+            }
+            else if (CompAbnormalityStudiable != null && CompAbnormalityStudiable.TicksTilNextStudy <= 0)
+            {
+                statusTag = "LC_ContainmentRoom_HudReady".Translate().ToString();
+                statusColor = new Color(0.169f, 0.941f, 0.627f);
+            }
+            else
+            {
+                statusTag = "LC_ContainmentRoom_HudWait".Translate().ToString();
+                statusColor = new Color(0.52f, 0.54f, 0.38f);
+            }
+
+            float stH = Mathf.Round(bayH);
+            Rect statusPillRect = new Rect(lowerRect.xMax - statusW - 2f, lowerRect.center.y - stH * 0.5f, statusW, stH);
+            DrawAngularHudTag(statusPillRect, statusColor);
+            GUI.color = statusColor;
+            Text.Font = useLargeHud ? GameFont.Small : GameFont.Tiny;
+            Text.Anchor = TextAnchor.MiddleCenter;
+            Widgets.Label(statusPillRect, statusTag);
+        }
+
+        private void DrawRoomGauge(ContainmentRoomHudLayout layout)
+        {
+            int maxBoxes = Mathf.Max(1, activeSessionMaxBoxes);
+            int peCount = Mathf.Clamp(activeSessionPeCount, 0, maxBoxes);
+            int neCount = Mathf.Clamp(activeSessionNeCount, 0, maxBoxes - peCount);
+            Rect barRect = layout.Gauge;
+            float barWidth = barRect.width;
+            float barHeight = barRect.height;
+            GUI.color = Color.white;
+            GUI.DrawTexture(barRect, TexEnergyBarFrame ?? BaseContent.WhiteTex);
+
+            float padX = Mathf.Round(barWidth * 0.1406f);
+            float padY = Mathf.Round(barHeight * 0.0547f);
+            Rect trackRect = new Rect(barRect.x + padX, barRect.y + padY, barRect.width - padX * 2f, barRect.height - padY * 2f);
+            float slotH = trackRect.height / maxBoxes;
+            float cellGap = slotH > 5f ? 0.8f : Mathf.Min(0.3f, slotH * 0.2f);
+
+            // Slots 0..maxBoxes-1 counted from bottom (0) to top (maxBoxes - 1)
+            for (int s = 0; s < maxBoxes; s++)
+            {
+                float slotY = trackRect.yMax - (s + 1) * slotH;
+                Rect cellRect = new Rect(trackRect.x, slotY + cellGap * 0.5f, trackRect.width, slotH - cellGap);
+
+                Texture2D segTex;
+                if (s < peCount)
+                {
+                    segTex = TexEnergyCubePE ?? BaseContent.WhiteTex;
+                }
+                else if (s >= maxBoxes - neCount)
+                {
+                    segTex = TexEnergyCubeNE ?? BaseContent.WhiteTex;
+                }
+                else
+                {
+                    segTex = TexEnergyCubeEmpty ?? BaseContent.WhiteTex;
+                }
+
+                GUI.color = Color.white;
+                GUI.DrawTexture(cellRect, segTex);
+            }
+
+            // Bad/Normal and Normal/Good threshold tick lines
+            CompProperties_PeBoxProduce peProps = cachedEntity?.PeBoxComp?.Props;
+            if (peProps != null)
+            {
+                int badThreshold = Mathf.Clamp(peProps.amountProdueRangeNormal.min, 1, maxBoxes);
+                int goodThreshold = Mathf.Clamp(peProps.amountProdueRangeNormal.max + 1, 1, maxBoxes);
+
+                float badLineY = trackRect.yMax - badThreshold * slotH;
+                float goodLineY = trackRect.yMax - goodThreshold * slotH;
+
+                DrawGaugeThreshold(barRect, badLineY, new Color(0.961f, 0.608f, 0.137f));
+                DrawGaugeThreshold(barRect, goodLineY, new Color(0.157f, 0.941f, 0.596f));
+            }
+
+            if (layout.Readout.width > 0f)
+            {
+                Rect readoutRect = layout.Readout;
+                bool inline = layout.InlineReadout && neCount > 0;
+                float lineH = (readoutRect.height - 4f) / (neCount > 0 && !inline ? 2f : 1f);
+                float lineW = inline ? readoutRect.width * 0.5f : readoutRect.width;
+                GUI.color = Color.white;
+                Widgets.DrawBoxSolid(new Rect(readoutRect.x + 2f, readoutRect.y, readoutRect.width - 4f, readoutRect.height), new Color(0.027f, 0.027f, 0.035f));
+                Widgets.DrawBoxSolid(new Rect(readoutRect.x, readoutRect.y + 2f, readoutRect.width, readoutRect.height - 4f), new Color(0.027f, 0.027f, 0.035f));
+                Widgets.DrawBoxSolid(new Rect(readoutRect.x + 3f, readoutRect.y, readoutRect.width - 6f, 1f), new Color(0.937f, 0.898f, 0.541f));
+                Text.Font = lineH >= 20f ? GameFont.Small : GameFont.Tiny;
+                Text.Anchor = TextAnchor.MiddleCenter;
+                GUI.color = new Color(0.157f, 0.941f, 0.596f);
+                Rect number = new Rect(readoutRect.x, readoutRect.y + 2f, lineW, lineH);
+                Widgets.Label(number, $"+{peCount}");
+                if (neCount > 0)
+                {
+                    GUI.color = new Color(0.949f, 0.231f, 0.212f);
+                    if (inline) number.x += lineW;
+                    else number.y += lineH;
+                    Widgets.Label(number, $"-{neCount}");
+                }
+            }
+            if (layout.Result.width > 0f && lastStudyResult.HasValue)
+            {
+                Texture2D badgeTex = GetResultBadgeTexture(lastStudyResult.Value);
+                GUI.color = Color.white;
+                if (badgeTex != null) GUI.DrawTexture(layout.Result, badgeTex);
             }
         }
 
@@ -1478,6 +1445,7 @@ namespace LCAnomalyCore.Buildings
                     Widgets.DrawBoxSolid(fill, Color.Lerp(new Color(0.65f, 0.09f, 0.07f), new Color(0.949f, 0.282f, 0.133f), pulse));
                 }
 
+                if (strip.width < 18f || strip.height < 12f) return;
                 Text.Font = (!isCompact && bannerRect.height >= 34f) ? GameFont.Small : GameFont.Tiny;
                 Text.Anchor = TextAnchor.MiddleCenter;
                 int secs = Mathf.CeilToInt(MeltdownSecondsRemaining);

@@ -128,6 +128,7 @@
     <Compile Include="Interface\IHoldingPlatformWorkTypeSelectable.cs" />
     <Compile Include="Interface\IAbnormalityContainmentUnit.cs" />
     <Compile Include="Interface\ILCFourColorDynamicResistance.cs" />
+    <Compile Include="Interface\ILCMeleeAnimation.cs" />
     <Compile Include="Interface\ILCPawnDamageInterceptor.cs" />
     <Compile Include="Interface\ILCPawnPostInterceptDamageHandler.cs" />
     <Compile Include="Interface\ILCPawnStudyModifier.cs" />
@@ -229,6 +230,7 @@
     <Compile Include="Settings\Setting_LCAnomalyCore_Main.cs" />
     <Compile Include="Shaders\ImageEffect_Mosaic.cs" />
     <Compile Include="Singleton\LCCanvasSingleton.cs" />
+    <Compile Include="UI\ContainmentRoomHudLayout.cs" />
     <Compile Include="UI\Dialog_LC_DepartmentCoreAssign.cs" />
     <Compile Include="UI\Dialog_LC_AssignWorkType.cs" />
     <Compile Include="UI\Dialog_LC_AssignEntity.cs" />

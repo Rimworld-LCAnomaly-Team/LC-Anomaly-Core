@@ -5,8 +5,10 @@
     <OutputPath>../../../.runtime-test-1.7/Harness/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <RimWorldRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\..'))</RimWorldRoot>
+    <HarmonyAssembliesDir Condition="'$(HarmonyAssembliesDir)' == ''">$(RimWorldRoot)\..\..\workshop\content\294100\2009463077\1.7\Assemblies</HarmonyAssembliesDir>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="0Harmony"><HintPath>$(HarmonyAssembliesDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Assembly-CSharp"><HintPath>$(RimWorldRoot)/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityStubs"><HintPath>$(RimWorldRoot)/UnityStubs.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="LCAnomalyCore"><HintPath>$(RimWorldRoot)/Mods/LC Anomaly Core/1.7/Assemblies/LCAnomalyCore.dll</HintPath><Private>false</Private></Reference>

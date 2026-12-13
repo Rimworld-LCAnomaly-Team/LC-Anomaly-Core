@@ -1,3 +1,4 @@
+using LCAnomalyCore.Buildings;
 using UnityEngine;
 using Verse;
 
@@ -12,6 +13,7 @@ namespace LCAnomalyCore.Misc
         private static readonly Texture2D TexNarrationBannerFrame = ContentFinder<Texture2D>.Get("UI/ContainmentRoom/NarrationBannerFrame", false);
 
         public string narrationText;
+        internal Building_AbnormalityContainmentTerminal Terminal;
         public Color accentColor = new Color(0.38f, 0.84f, 0.96f);
 
         protected override void DrawAt(Vector3 drawLoc, bool flip = false)
@@ -79,17 +81,38 @@ namespace LCAnomalyCore.Misc
                 float scale = Mathf.Clamp(cellPx / 42f, 0.78f, 1.50f);
                 float maxTextW = Mathf.Clamp(220f * scale, 150f, 340f);
 
-                Text.Font = cellPx >= 64f ? GameFont.Small : GameFont.Tiny;
-                Vector2 singleSize = Text.CalcSize(narrationText);
-                float innerW = Mathf.Min(maxTextW, Mathf.Max(84f, Mathf.Ceil(singleSize.x + 2f)));
-                float textH = Mathf.Max(16f, Mathf.Ceil(Text.CalcHeight(narrationText, innerW)));
-
                 float padScale = Mathf.Min(scale, 1.25f);
                 float padX = Mathf.Round(16f * padScale);
                 float padY = Mathf.Round(8f * padScale);
+                Rect area = default;
+                if (Terminal != null)
+                {
+                    if (!Terminal.Spawned || Terminal.Map != Map) return;
+                    area = Terminal.GetRoomHudLayout().NarrationArea;
+                    maxTextW = Mathf.Min(maxTextW, area.width - padX);
+                    if (maxTextW < 36f || area.height < padY + 16f) return;
+                }
+
+                Text.Font = cellPx >= 64f ? GameFont.Small : GameFont.Tiny;
+                string label = narrationText;
+                Vector2 singleSize = Text.CalcSize(label);
+                float innerW = Mathf.Min(maxTextW, Mathf.Max(84f, Mathf.Ceil(singleSize.x + 2f)));
+                float textH = Mathf.Max(16f, Mathf.Ceil(Text.CalcHeight(label, innerW)));
+                if (Terminal != null && textH + padY > area.height)
+                {
+                    Text.Font = GameFont.Tiny;
+                    label = Text.ClampTextWithEllipsis(new Rect(0f, 0f, innerW, Text.LineHeight), label);
+                    textH = Mathf.Ceil(Text.LineHeight);
+                    if (textH + padY > area.height) return;
+                }
                 float boxW = innerW + padX;
                 float boxH = textH + padY;
                 Rect boxRect = new Rect(screenPos.x - boxW * 0.5f, screenPos.y - boxH * 0.5f, boxW, boxH);
+                if (Terminal != null)
+                {
+                    boxRect.x = Mathf.Clamp(boxRect.x, area.xMin, area.xMax - boxW);
+                    boxRect.y = Mathf.Clamp(boxRect.y, area.yMin, area.yMax - boxH);
+                }
 
                 GUI.color = new Color(1f, 1f, 1f, alpha);
                 if (TexNarrationBannerFrame != null)
@@ -113,9 +136,9 @@ namespace LCAnomalyCore.Misc
                 Text.Anchor = TextAnchor.MiddleLeft;
                 Rect textRect = new Rect(boxRect.x + padX * 0.5f, boxRect.y + padY * 0.5f, innerW, textH);
                 GUI.color = new Color(0f, 0f, 0f, 0.85f * alpha);
-                Widgets.Label(new Rect(textRect.x + 1f, textRect.y + 1f, textRect.width, textRect.height), narrationText);
+                Widgets.Label(new Rect(textRect.x + 1f, textRect.y + 1f, textRect.width, textRect.height), label);
                 GUI.color = new Color(0.965f, 0.949f, 0.871f, alpha);
-                Widgets.Label(textRect, narrationText);
+                Widgets.Label(textRect, label);
             }
             finally
             {
