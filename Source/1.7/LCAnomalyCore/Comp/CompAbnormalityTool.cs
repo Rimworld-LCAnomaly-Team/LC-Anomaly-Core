@@ -638,7 +638,7 @@ namespace LCAnomalyCore.Comp
             }
         }
 
-        /// <summary>无条件洁净退化为对应的异想体蛋（保留生物特征且不触发警报/不留尸体）。</summary>
+        /// <summary>无条件洁净退化为对应的异想体蛋（不触发警报/不留尸体）。</summary>
         public virtual void RevertToEgg(Map map, IntVec3 pos)
         {
             if (revertedToEgg)
@@ -657,12 +657,6 @@ namespace LCAnomalyCore.Comp
                     : (fallbackPos.IsValid && fallbackPos.InBounds(map) ? fallbackPos : map.Center);
 
                 Thing egg = ThingMaker.MakeThing(Props.eggDef);
-                CompAbnormality abn = parent?.GetComp<CompAbnormality>();
-                if (abn != null)
-                {
-                    AbnormalityUtility.TransferSignature(egg, abn.biosignature);
-                }
-
                 AbnormalityUtility.TryPlaceReturnedEgg(egg, dropPos, map);
                 FleckMaker.ThrowDustPuff(dropPos.ToVector3Shifted(), map, 1.2f);
             }

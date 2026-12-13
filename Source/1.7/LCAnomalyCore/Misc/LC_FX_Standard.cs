@@ -11,19 +11,9 @@ namespace LCAnomalyCore.Misc
         #region 字段
 
         /// <summary>
-        /// 生物特征
-        /// </summary>
-        protected int bioSignature;
-
-        /// <summary>
         /// 完成所需Tick
         /// </summary>
         protected int completeTick;
-
-        /// <summary>
-        /// 是否是逃脱效果
-        /// </summary>
-        protected bool isEscaping;
 
         /// <summary>
         /// 是否已经初始化过
@@ -78,9 +68,7 @@ namespace LCAnomalyCore.Misc
         {
             base.ExposeData();
             Scribe_Values.Look(ref completeTick, "completeTick", 0);
-            Scribe_Values.Look(ref bioSignature, "bioSignature", 0);
             Scribe_Values.Look(ref hasInited, "hasInited");
-            Scribe_Values.Look(ref isEscaping, "isEscaping");
             Scribe_Values.Look(ref suppressEgg, "suppressEgg", defaultValue: false);
         }
     }

@@ -15,14 +15,6 @@ namespace LCAnomalyCore.Util
             FleckMaker.ThrowDustPuff(position.ToVector3Shifted(), map, scale);
         }
 
-        public static void TransferSignature(Thing thing, int signature)
-        {
-            var abnormality = thing.TryGetComp<CompAbnormality>();
-            if (abnormality != null) abnormality.biosignature = signature;
-            var egg = thing.TryGetComp<LC_CompEgg>();
-            if (egg != null) egg.biosignature = signature;
-        }
-
         /// <summary>死亡演出结束时原位置可能已被建筑占用，蛋必须落在安全的可站立格。</summary>
         public static bool TryPlaceReturnedEgg(Thing egg, IntVec3 position, Map map)
         {

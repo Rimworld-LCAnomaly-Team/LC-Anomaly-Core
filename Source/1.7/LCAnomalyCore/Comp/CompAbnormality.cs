@@ -137,11 +137,6 @@ namespace LCAnomalyCore.Comp
         protected CompAbnormalityHoldingPlatformTarget holdingPlatformTargetComp;
 
         /// <summary>
-        /// 生物特征
-        /// </summary>
-        public int biosignature;
-
-        /// <summary>
         /// XML引用：逆卡巴拉计数器最大值
         /// </summary>
         public int QliphothCountMax => Props.qliphothCountMax;
@@ -233,21 +228,6 @@ namespace LCAnomalyCore.Comp
         private int qliphothCountCurrent;
 
         /// <summary>
-        /// 生物特征名
-        /// </summary>
-        public string BiosignatureName => biosignatureName ?? (biosignatureName = GetBiosignatureName());
-
-        private string biosignatureName;
-
-        /// <summary>
-        /// 获取生物特征名（如果Anomaly DLC可用则使用DLC方法，否则使用自定义实现）
-        /// </summary>
-        protected virtual string GetBiosignatureName()
-        {
-            return $"Entity-{biosignature.ToString("X8")}";
-        }
-
-        /// <summary>
         /// 是否已出逃
         /// </summary>
         public bool Escaped => escaped;
@@ -280,8 +260,7 @@ namespace LCAnomalyCore.Comp
         {
             base.PostPostMake();
 
-            //初始化生物特征和逆卡巴拉计数
-            biosignature = Rand.Int;
+            //初始化逆卡巴拉计数
             QliphothCountCurrent = Props.qliphothCountMax;
         }
 
@@ -474,7 +453,6 @@ namespace LCAnomalyCore.Comp
         /// </summary>
         public override void PostExposeData()
         {
-            Scribe_Values.Look(ref biosignature, "biosignature", 0);
             Scribe_Values.Look(ref escaped, "escaped", defaultValue: false);
             Scribe_Values.Look(ref suppressEggOnDeath, "suppressEggOnDeath", defaultValue: false);
             Scribe_Values.Look(ref qliphothCountCurrent, "qliphothCountCurrent", defaultValue: QliphothCountMax);

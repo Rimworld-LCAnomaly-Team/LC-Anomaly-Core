@@ -176,16 +176,16 @@ public static class GameplayValidation
             var platform = SpawnTestContainmentTerminal(map);
             IntVec3 cell = platform.Position;
             Thing egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(name + "Egg"));
-            int signature = 0x4c430010 + index++;
-            AbnormalityUtility.TransferSignature(egg, signature);
+            int workSeed = 0x4c430010 + index++;
+            var eggsBefore = map.listerThings.ThingsOfDef(egg.def).ToHashSet();
             if (!platform.TryCaptureThing(egg))
                 throw new InvalidOperationException("Egg failed to enter room containment: " + name);
             Pawn held = platform.HeldPawn ?? throw new InvalidOperationException("Egg failed to enter containment: " + name);
             var abnormality = held.GetComp<CompAbnormality>();
-            if (abnormality.biosignature != signature) throw new InvalidOperationException("Identity did not survive containment: " + name);
             AbnormalityUtility.Discover(held.def);
             var entry = DefDatabase<AbnormalityCodexEntryDef>.GetNamedSilentFail(held.def.defName);
             if (entry != null && !entry.Discovered) throw new InvalidOperationException("Codex discovery failed: " + name);
+            if (name == "OneSin") CheckSelectionIdentity(platform, held, entry);
             platform.GetGizmos().ToList();
             held.Drawer.renderer.EnsureGraphicsInitialized();
             held.Drawer.renderer.RenderPawnAt(held.DrawPos);
@@ -208,7 +208,7 @@ public static class GameplayValidation
             for (int i = 0; i < workTicks; i++) platform.Notify_Studying(worker);
             float successRate = abnormality.CheckStudierSkillRequire(employee, platform.CurWorkType);
             if (successRate <= 0f) throw new InvalidOperationException("Test worker cannot perform work: " + name);
-            Rand.PushState(signature);
+            Rand.PushState(workSeed);
             try
             {
                 for (int i = 0; i < 24; i++) platform.Notify_StudyInterval(employee);
@@ -235,10 +235,11 @@ public static class GameplayValidation
             Find.WorldPawns.PassToWorld(held, PawnDiscardDecideMode.Discard);
             effect.Complete();
             Thing returnedEgg = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed(name + "Egg"))
-                .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == signature);
-            if (returnedEgg == null) throw new InvalidOperationException("Identity did not survive death and egg return: " + name);
+                .FirstOrDefault(t => !eggsBefore.Contains(t));
+            if (returnedEgg == null) throw new InvalidOperationException("Death did not produce an egg: " + name);
+            ValidationComponent.Remember(returnedEgg);
             CleanupTestContainmentTerminal(platform);
-            Log.Message("[LC17 Validation] GAMEPLAY PASS; " + name + "; capture/work/PeBox/EGO/release/death/identity");
+            Log.Message("[LC17 Validation] GAMEPLAY PASS; " + name + "; capture/work/PeBox/EGO/release/death/egg");
         }
         IntVec3 monsterCell = FindSafePawnCell(map, map.Center);
         var spawnEffect = (LC_FX_Standard)GenSpawn.Spawn(DefDatabase<ThingDef>.GetNamed("SpawningLaetitiaMonster"), monsterCell, map);
@@ -534,12 +535,11 @@ public static class GameplayValidation
         Map map,
         Pawn testColonist,
         string toolName,
-        int signature)
+        bool saveForReload = false)
     {
         Building_AbnormalityContainmentTerminal platform = SpawnTestContainmentTerminal(map);
 
         Thing egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(toolName + "Egg", true));
-        AbnormalityUtility.TransferSignature(egg, signature);
         if (!platform.TryCaptureThing(egg))
             throw new InvalidOperationException($"Tool egg failed to enter containment room: {toolName}");
 
@@ -550,8 +550,7 @@ public static class GameplayValidation
 
         CompAbnormality abn = held.GetComp<CompAbnormality>()
             ?? throw new InvalidOperationException($"Tool entity missing CompAbnormality: {toolName}");
-        if (abn.biosignature != signature)
-            throw new InvalidOperationException($"Biosignature mismatch after holding tool: {toolName}");
+        if (saveForReload) ValidationComponent.Remember(held);
 
         if (held.kindDef.canMeleeAttack)
             throw new InvalidOperationException($"Tool entity should have canMeleeAttack=false: {toolName}");
@@ -593,8 +592,8 @@ public static class GameplayValidation
         Pawn ward = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
         GenSpawn.Spawn(ward, FindSafePawnCell(map, map.Center), map);
 
-        const int ejectSig = 0x4c430081;
-        var (portraitPlatform, heldPortrait, tool) = ContainToolOnPlatform(map, ward, "PortraitOfAnotherWorld", ejectSig);
+        var portraitBefore = map.listerThings.ThingsOfDef(portraitEggDef).ToHashSet();
+        var (portraitPlatform, heldPortrait, tool) = ContainToolOnPlatform(map, ward, "PortraitOfAnotherWorld");
         if (!tool.CanUseTool(ward).Accepted)
             throw new InvalidOperationException("Colonist should be able to bind PortraitOfAnotherWorld on platform.");
 
@@ -656,19 +655,10 @@ public static class GameplayValidation
             throw new InvalidOperationException("PortraitOfAnotherWorld pawn did not revert/despawn after leaving holding platform.");
 
         Thing returnedPortraitEgg = map.listerThings.ThingsOfDef(portraitEggDef)
-            .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == ejectSig);
+            .FirstOrDefault(t => !portraitBefore.Contains(t));
         if (returnedPortraitEgg == null)
-            throw new InvalidOperationException("PortraitOfAnotherWorld did not revert to matching biosignature egg after leaving containment room.");
-        CleanupTestContainmentTerminal(portraitPlatform);
-
-        // Contain a second bound Portrait on a holding platform to verify Scribe_References survival across save/reload
-        const int savedPortraitSig = 0x4c430082;
-        Pawn savedWard = SpawnValidationColonist(map, FindFarthestSafeCell(map));
-        if (savedWard.drafter != null) savedWard.drafter.Drafted = true;
-        var (_, _, savedTool) = ContainToolOnPlatform(map, savedWard, "PortraitOfAnotherWorld", savedPortraitSig);
-        savedTool.OnToolUsed(savedWard);
-        if (!(bool)propIsBound.GetValue(savedTool))
-            throw new InvalidOperationException("Saved PortraitOfAnotherWorld failed to enter bound state on holding platform.");
+            throw new InvalidOperationException("PortraitOfAnotherWorld did not revert to a new egg after leaving containment room.");
+        ValidationComponent.Remember(returnedPortraitEgg);
 
         // SevenSin Entities: active check, extract list, Codex, four-color weapons & race resistances
         if (!ExpansionActive.SevenSinEntityActive)
@@ -754,8 +744,8 @@ public static class GameplayValidation
         prayUser.health.AddHediff(prayWound);
         float prayHpWithInjury = prayUser.health.summaryHealth.SummaryHealthPercent;
 
-        const int fleshSig = 0x4c430083;
-        var (fleshPlatform, heldFlesh, fleshTool) = ContainToolOnPlatform(map, prayUser, "FleshIdol", fleshSig);
+        var fleshBefore = map.listerThings.ThingsOfDef(fleshEggDef).ToHashSet();
+        var (fleshPlatform, heldFlesh, fleshTool) = ContainToolOnPlatform(map, prayUser, "FleshIdol");
 
         fleshTool.OnContinuousStart(prayUser);
         for (int t = 60; t <= 1980; t += 60)
@@ -807,8 +797,8 @@ public static class GameplayValidation
         for (int i = 0; i < 3; i++) Find.TickManager.DoSingleTick();
         if (!heldFlesh.Destroyed && heldFlesh.Spawned)
             throw new InvalidOperationException("FleshIdol did not despawn after leaving containment.");
-        if (!map.listerThings.ThingsOfDef(fleshEggDef).Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == fleshSig))
-            throw new InvalidOperationException("FleshIdol did not revert to egg with matching biosignature.");
+        if (!map.listerThings.ThingsOfDef(fleshEggDef).Any(t => !fleshBefore.Contains(t)))
+            throw new InvalidOperationException("FleshIdol did not revert to a new egg.");
         CleanupTestContainmentTerminal(fleshPlatform);
 
         // 2. We Can Change Anything (T-09-85, ZAYIN Continuous Tool on Holding Platform)
@@ -836,8 +826,8 @@ public static class GameplayValidation
         ironSubject.story?.traits?.GainTrait(new Trait(toughTrait));
         GenSpawn.Spawn(ironSubject, FindSafePawnCell(map, map.Center), map);
 
-        const int ironSig = 0x4c430084;
-        var (ironPlatform, heldIron, ironTool) = ContainToolOnPlatform(map, ironSubject, "WeCanChangeAnything", ironSig);
+        var ironBefore = map.listerThings.ThingsOfDef(ironEggDef).ToHashSet();
+        var (ironPlatform, heldIron, ironTool) = ContainToolOnPlatform(map, ironSubject, "WeCanChangeAnything");
         if (ironTool.CanManuallyStopContinuous(prayUser))
             throw new InvalidOperationException("WeCanChangeAnything should disallow manual cancel by default.");
 
@@ -941,8 +931,8 @@ public static class GameplayValidation
         if (!ironSurvivor.Spawned || ironSurvivor.Dead || ironTool.HasEnclosedOccupant)
             throw new InvalidOperationException("Platform eject failed to safely expel enclosed WeCanChangeAnything occupant.");
         for (int i = 0; i < 3; i++) Find.TickManager.DoSingleTick();
-        if (!map.listerThings.ThingsOfDef(ironEggDef).Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == ironSig))
-            throw new InvalidOperationException("WeCanChangeAnything did not revert to matching biosignature egg after eject.");
+        if (!map.listerThings.ThingsOfDef(ironEggDef).Any(t => !ironBefore.Contains(t)))
+            throw new InvalidOperationException("WeCanChangeAnything did not revert to a new egg after eject.");
         CleanupTestContainmentTerminal(ironPlatform);
 
         // 3. Old Belief and Promise (T-09-97, ZAYIN SingleUse Tool + Weapon Blessing in Containment Room)
@@ -966,8 +956,7 @@ public static class GameplayValidation
         if (blessedWielder.drafter != null) blessedWielder.drafter.Drafted = true;
         blessedWielder.equipment?.DestroyAllEquipment();
 
-        const int promiseSig = 0x4c430085;
-        var (promisePlat, _, promiseTool) = ContainToolOnPlatform(map, blessedWielder, "OldBeliefAndPromise", promiseSig);
+        var (promisePlat, _, promiseTool) = ContainToolOnPlatform(map, blessedWielder, "OldBeliefAndPromise");
         if (promiseTool.CanUseTool(blessedWielder).Accepted)
             throw new InvalidOperationException("OldBeliefAndPromise should reject unarmed colonist.");
 
@@ -1077,23 +1066,21 @@ public static class GameplayValidation
         ironSavedOccupant.story?.traits?.allTraits?.Clear();
         ironSavedOccupant.story?.traits?.GainTrait(new Trait(toughTrait));
         GenSpawn.Spawn(ironSavedOccupant, FindSafePawnCell(map, map.Center), map);
-        const int ironSavedSig = 0x4c430086;
-        var (_, _, ironSavedTool) = ContainToolOnPlatform(map, ironSavedOccupant, "WeCanChangeAnything", ironSavedSig);
+        var (_, _, ironSavedTool) = ContainToolOnPlatform(map, ironSavedOccupant, "WeCanChangeAnything", saveForReload: true);
         if (!ironSavedTool.TryAcceptEnclosedUser(ironSavedOccupant) || ironSavedOccupant.Spawned || !ironSavedTool.HasEnclosedOccupant)
             throw new InvalidOperationException("Saved WeCanChangeAnything failed to enclose colonist.");
     }
 
     private static void ValidateBurrowingHeavenTrophyHeads(Map map)
     {
-        const int bhTrophySig = 0x4c430089;
         var bhPlatform = SpawnTestContainmentTerminal(map);
         IntVec3 bhCell = bhPlatform.Position;
 
         Thing bhEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("BurrowingHeavenEgg"));
-        AbnormalityUtility.TransferSignature(bhEgg, bhTrophySig);
         if (!bhPlatform.TryCaptureThing(bhEgg))
             throw new InvalidOperationException("BurrowingHeavenEgg failed to enter trophy test room containment.");
         Pawn heldBh = bhPlatform.HeldPawn ?? throw new InvalidOperationException("BurrowingHeavenEgg failed to enter trophy test containment.");
+        ValidationComponent.Remember(heldBh);
 
         Assembly lcAbnAsm = heldBh.GetType().Assembly;
         Type recordType = lcAbnAsm.GetType("BurrowingHeaven.Things.HangingHeadRecord", throwOnError: true);
@@ -1255,21 +1242,18 @@ public static class GameplayValidation
             || AbnormalityUtility.ResolveCodexEntry(ntEggDef)?.defName != "NothingThere")
             throw new InvalidOperationException("NothingThere or its egg failed Codex resolution.");
 
-        // 1. Contain NothingThereEgg and verify room/render/biosignature
-        const int ntSig = 0x4c430090;
+        // 1. Contain NothingThereEgg and verify room/render
         var ntPlat = SpawnTestContainmentTerminal(map);
         IntVec3 ntCell = ntPlat.Position;
 
         Thing ntEgg = ThingMaker.MakeThing(ntEggDef);
-        AbnormalityUtility.TransferSignature(ntEgg, ntSig);
+        var eggsBefore = map.listerThings.ThingsOfDef(ntEggDef).ToHashSet();
         if (!ntPlat.TryCaptureThing(ntEgg))
             throw new InvalidOperationException("NothingThereEgg failed to enter room containment.");
 
         Pawn heldNt = ntPlat.HeldPawn ?? throw new InvalidOperationException("NothingThereEgg failed to materialize in containment room.");
         CompAbnormality abnNt = heldNt.GetComp<CompAbnormality>()
             ?? throw new InvalidOperationException("NothingThere missing CompAbnormality.");
-        if (abnNt.biosignature != ntSig)
-            throw new InvalidOperationException($"NothingThere biosignature mismatch: expected {ntSig}, got {abnNt.biosignature}.");
 
         CompAbnormalityHoldingPlatformTarget ntHoldTarget = heldNt.GetComp<CompAbnormalityHoldingPlatformTarget>()
             ?? throw new InvalidOperationException("NothingThere missing CompAbnormalityHoldingPlatformTarget.");
@@ -1868,7 +1852,7 @@ public static class GameplayValidation
             if (!m.Destroyed) m.Destroy();
         }
 
-        // Suppression death effect -> NothingThereEgg with matching biosignature
+        // Suppression death effect -> NothingThereEgg
         var dyingNt = (LC_FX_Standard)GenSpawn.Spawn(DefDatabase<ThingDef>.GetNamed("DyingNothingThere", true), heldNt.Position, map);
         dyingNt.InitWith(heldNt);
         heldNt.DeSpawn();
@@ -1876,9 +1860,9 @@ public static class GameplayValidation
         dyingNt.Complete();
 
         Thing returnedNtEgg = map.listerThings.ThingsOfDef(ntEggDef)
-            .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == ntSig);
+            .FirstOrDefault(t => !eggsBefore.Contains(t));
         if (returnedNtEgg == null)
-            throw new InvalidOperationException("NothingThere biosignature did not survive suppression and egg return.");
+            throw new InvalidOperationException("NothingThere failed to return a new egg after suppression.");
         CleanupTestContainmentTerminal(ntPlat);
 
 
@@ -1902,20 +1886,24 @@ public static class GameplayValidation
     }
 
     // 在非整秒、非结算边界存档。使用实际 JobDriver，以覆盖读档后重建 toil 的路径。
-    private const int TestStudySignature = 0x4c431701;
-    private const int TestToolSignature = 0x4c431702;
-
     public static void PrepareJobReload(Map map)
     {
+        // 完成破坏性测试后再绑定，避免替身在存档前已被其他场景杀死。
+        var ward = SpawnValidationColonist(map, FindFarthestSafeCell(map));
+        ward.drafter.Drafted = true;
+        var (_, _, portrait) = ContainToolOnPlatform(map, ward, "PortraitOfAnotherWorld", saveForReload: true);
+        portrait.OnToolUsed(ward);
+        if (!(bool)portrait.GetType().GetProperty("IsBound").GetValue(portrait))
+            throw new InvalidOperationException("PortraitOfAnotherWorld failed to bind before save.");
+
         var ntRoom = SpawnTestContainmentTerminal(map);
         var ntEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("NothingThereEgg"));
-        AbnormalityUtility.TransferSignature(ntEgg, 0x4c430091);
         if (!ntRoom.TryCaptureThing(ntEgg) || ntRoom.HeldPawn?.def.defName != "NothingThere")
             throw new InvalidOperationException("Saved NothingThere egg failed to enter room containment.");
-
+        ValidationComponent.Remember(ntRoom.HeldPawn);
         var carrier = SpawnValidationColonist(map, FindFarthestSafeCell(map, minColonistDist: 10));
         carrier.drafter.Drafted = true;
-        var (_, _, heart) = ContainToolOnPlatform(map, carrier, "HeartOfAspiration", 0x4c430202);
+        var (_, _, heart) = ContainToolOnPlatform(map, carrier, "HeartOfAspiration", saveForReload: true);
         heart.OnEquipped(carrier);
         heart.GetType().GetMethod("NotifyCombatDamageDealt").Invoke(heart, new object[] { carrier, ntRoom.HeldPawn, 10f });
         if (heart.ActiveEquipper != carrier || !heart.IsEquipped ||
@@ -1925,19 +1913,19 @@ public static class GameplayValidation
         var study = SpawnTestContainmentTerminal(map);
         var wall = TestContainmentRoomRects[study].EdgeCells.First(p => p.GetEdifice(map)?.def.defName == "LC_ContainmentWall");
         var returnEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("MeatLanternEgg"));
-        AbnormalityUtility.TransferSignature(returnEgg, 0x4c431703);
         if (!AbnormalityUtility.TryPlaceReturnedEgg(returnEgg, wall, map)
             || returnEgg.Position.GetEdifice(map) != null || wall.GetEdifice(map)?.def.defName != "LC_ContainmentWall")
             throw new InvalidOperationException("Returned egg displaced the containment wall.");
+        ValidationComponent.Remember(returnEgg, "wallEgg");
         var egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("OneSinEgg"));
-        AbnormalityUtility.TransferSignature(egg, TestStudySignature);
         if (!study.TryCaptureThing(egg)) throw new InvalidOperationException("Study reload setup failed.");
         var target = study.HeldPawn;
+        ValidationComponent.Remember(target, "activeStudy");
         var studyComp = target.GetComp<CompAbnormalityStudiable>();
         studyComp.lastStudiedTick = Find.TickManager.TicksGame - studyComp.Props.frequencyTicks;
         var worker = StartInteraction(map, target, JobMaker.MakeJob(
             LCAnomalyCore.Defs.JobDefOf.LC_AbnormalityStudyInteract, study, null, target));
-        var (_, idol, tool) = ContainToolOnPlatform(map, null, "FleshIdol", TestToolSignature);
+        var (_, idol, tool) = ContainToolOnPlatform(map, null, "FleshIdol", saveForReload: true);
         var user = StartInteraction(map, idol, JobMaker.MakeJob(
             LCAnomalyCore.Defs.JobDefOf.LC_UseAbnormalityTool, tool.InteractionTarget));
         for (int i = 0; i < 397; ++i)
@@ -1955,6 +1943,26 @@ public static class GameplayValidation
         animator.GetType().GetMethod("TriggerAttack").Invoke(animator, new object[] { 360 });
         animator.GetType().GetMethod("TriggerSpecial").Invoke(animator, new object[] { 240, Color.cyan, 0.75f });
         Log.Message("[LC17 Validation] Active study and prayer prepared for reload.");
+    }
+
+    private static void CheckSelectionIdentity(Building_AbnormalityContainmentTerminal terminal, Pawn pawn, AbnormalityCodexEntryDef entry)
+    {
+        var lc = GameComponent_LC.Instance;
+        var code = entry.ResolvedContainmentCode;
+        var plural = typeof(InspectPaneUtility).GetMethod("PluralLabelFor", BindingFlags.NonPublic | BindingFlags.Static);
+        string Multi() => (string)plural.Invoke(null, new object[] { pawn });
+        if (lc.HasCodexIntel(entry, CodexIntelSection.BasicInfo) || pawn.LabelShort != code
+            || pawn.LabelCap.ToString() != code || pawn.KindLabel != code || Multi() != code
+            || !terminal.GetInspectString().Contains(code))
+            throw new InvalidOperationException($"Hidden selection label mismatch for {code}: {pawn.LabelCap}, {pawn.KindLabel}, {Multi()}.");
+        lc.UnlockCodexIntelFree(entry, CodexIntelSection.BasicInfo);
+        if (pawn.LabelShort == code || pawn.LabelCap.ToString() == code || pawn.KindLabel == code
+            || Multi() != pawn.def.label || !terminal.GetInspectString().Contains(pawn.LabelCap.ToString()))
+            throw new InvalidOperationException("Basic information did not reveal the existing pawn.");
+        lc.SetAbnormalityDiscovered(entry, false);
+        lc.SetAbnormalityDiscovered(entry, true);
+        if (pawn.LabelShort != code) throw new InvalidOperationException("Stale selection label after resetting codex.");
+        Log.Message("[LC17 Validation] SELECTION PASS; single/multiple/terminal/unlock/reset");
     }
 
     private static Pawn StartInteraction(Map map, Pawn target, Job job)
@@ -1987,11 +1995,11 @@ public static class GameplayValidation
 
         var terminals = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("LC_ContainmentTerminal"))
             .OfType<Building_AbnormalityContainmentTerminal>().ToList();
-        var study = terminals.Single(t => t.HeldPawn?.GetComp<CompAbnormality>()?.biosignature == TestStudySignature);
-        var tool = terminals.Single(t => t.HeldPawn?.GetComp<CompAbnormality>()?.biosignature == TestToolSignature).HeldToolComp;
+        var study = terminals.Single(t => ValidationComponent.IsSaved(t.HeldPawn, "activeStudy"));
+        var tool = terminals.Single(t => t.HeldPawn?.def.defName == "FleshIdol" && ValidationComponent.IsSaved(t.HeldPawn)).HeldToolComp;
         var worker = study.ActiveStudier;
         if (!study.IsRoomValidForContainment(out _) || !map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("MeatLanternEgg"))
-            .Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == 0x4c431703 && t.Position.GetEdifice(map) == null))
+            .Any(t => ValidationComponent.IsSaved(t, "wallEgg") && t.Position.GetEdifice(map) == null))
             throw new InvalidOperationException("Egg identity or containment walls lost after reload.");
         var user = tool.ActiveContinuousUser;
         if (!study.IsStudySessionActive || worker == null || study.ActiveSessionNeCount + study.ActiveSessionPeCount < 1
@@ -2015,25 +2023,23 @@ public static class GameplayValidation
 
     public static void CheckReload(Map map)
     {
-        int index = 0;
         foreach (string name in new[] { "OneSin", "Laetitia", "MeatLantern", "BurrowingHeaven" })
         {
-            int signature = 0x4c430010 + index++;
             if (!map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed(name + "Egg"))
-                .Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == signature))
+                .Any(t => ValidationComponent.IsSaved(t)))
                 throw new InvalidOperationException("Egg identity did not survive save/load: " + name);
             var entry = DefDatabase<AbnormalityCodexEntryDef>.GetNamedSilentFail(name);
             if (entry != null && !entry.Discovered) throw new InvalidOperationException("Codex did not survive save/load: " + name);
         }
 
         ThingDef portraitEggDef = DefDatabase<ThingDef>.GetNamed("PortraitOfAnotherWorldEgg", true);
-        if (!map.listerThings.ThingsOfDef(portraitEggDef).Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == 0x4c430081))
+        if (!map.listerThings.ThingsOfDef(portraitEggDef).Any(t => ValidationComponent.IsSaved(t)))
             throw new InvalidOperationException("Ejected PortraitOfAnotherWorldEgg identity did not survive save/load.");
 
         bool foundSavedBoundPortrait = false;
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
-            if (plat.HeldPawn?.def?.defName == "PortraitOfAnotherWorld" && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430082)
+            if (plat.HeldPawn?.def?.defName == "PortraitOfAnotherWorld" && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 CompAbnormalityTool comp = plat.HeldToolComp;
                 PropertyInfo isBoundProp = comp?.GetType().GetProperty("IsBound");
@@ -2056,7 +2062,7 @@ public static class GameplayValidation
         bool foundSavedEnclosedIron = false;
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
-            if (plat.HeldPawn?.def?.defName == "WeCanChangeAnything" && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430086)
+            if (plat.HeldPawn?.def?.defName == "WeCanChangeAnything" && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 CompAbnormalityTool comp = plat.HeldToolComp;
                 if (comp != null && comp.HasEnclosedOccupant && comp.EnclosedOccupant != null && !comp.EnclosedOccupant.Spawned && comp.IsActiveContinuous)
@@ -2072,7 +2078,7 @@ public static class GameplayValidation
         bool foundSavedTrophyPlatform = false;
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
-            if (plat.HeldPawn?.def?.defName == "BurrowingHeaven" && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430089)
+            if (plat.HeldPawn?.def?.defName == "BurrowingHeaven" && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 Pawn heldBh = plat.HeldPawn;
                 Assembly lcAbnAsm = heldBh.GetType().Assembly;
@@ -2125,7 +2131,7 @@ public static class GameplayValidation
         bool foundSavedNtPlatform = false;
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
-            if (plat.HeldPawn?.def?.defName == "NothingThere" && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430091)
+            if (plat.HeldPawn?.def?.defName == "NothingThere" && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 plat.DynamicDrawPhaseAt(DrawPhase.EnsureInitialized, plat.DrawPos);
                 plat.DynamicDrawPhaseAt(DrawPhase.ParallelPreDraw, plat.DrawPos);
@@ -2296,13 +2302,12 @@ public static class GameplayValidation
             IntVec3 cell = plat.Position;
 
             Thing egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(name + "Egg", true));
-            int sig = 0x4c430100 + pIndex++;
-            AbnormalityUtility.TransferSignature(egg, sig);
+            int workSeed = 0x4c430100 + pIndex++;
+            var eggsBefore = map.listerThings.ThingsOfDef(egg.def).ToHashSet();
             if (!plat.TryCaptureThing(egg)) throw new InvalidOperationException($"Egg failed to enter room containment: {name}");
 
             Pawn held = plat.HeldPawn ?? throw new InvalidOperationException($"Egg failed to enter containment: {name}");
             CompAbnormality abn = held.GetComp<CompAbnormality>() ?? throw new InvalidOperationException($"Missing CompAbnormality: {name}");
-            if (abn.biosignature != sig) throw new InvalidOperationException($"Identity mismatch: {name}");
 
             AbnormalityUtility.Discover(held.def);
             plat.GetGizmos().ToList();
@@ -2317,7 +2322,7 @@ public static class GameplayValidation
             if (rate <= 0f) throw new InvalidOperationException($"Worker cannot work on {name}: rate={rate}");
 
             abn.PeBoxComp.CurAmountIndiPebox = 0;
-            Rand.PushState(sig);
+            Rand.PushState(workSeed);
             try
             {
                 for (int i = 0; i < 24; i++) plat.Notify_StudyInterval(emp);
@@ -2344,8 +2349,8 @@ public static class GameplayValidation
             Find.WorldPawns.PassToWorld(held, PawnDiscardDecideMode.Discard);
             fx.Complete();
             Thing returnedEgg = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed(name + "Egg", true))
-                .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == sig);
-            if (returnedEgg == null) throw new InvalidOperationException($"Identity did not survive egg return: {name}");
+                .FirstOrDefault(t => !eggsBefore.Contains(t));
+            if (returnedEgg == null) throw new InvalidOperationException($"Missing returned egg: {name}");
             CleanupTestContainmentTerminal(plat);
         }
 
@@ -2423,7 +2428,7 @@ public static class GameplayValidation
         GenSpawn.Spawn(pb, FindSafePawnCell(map, map.Center), map);
         Find.TickManager.DoSingleTick();
         CompAbnormality pbAbn = pb.GetComp<CompAbnormality>();
-        int pbSig = pbAbn.biosignature;
+        var birdBefore = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("PunishingBirdEgg")).ToHashSet();
         PropertyInfo isEnragedProp = pbAbn.GetType().GetProperty("IsEnraged", BindingFlags.Public | BindingFlags.Instance);
         if ((bool)isEnragedProp.GetValue(pbAbn))
             throw new InvalidOperationException("PunishingBird should start calm upon breaching.");
@@ -2439,7 +2444,7 @@ public static class GameplayValidation
         }
         pbAbn.GetType().GetMethod("ReturnQuietlyToEgg", BindingFlags.Public | BindingFlags.Instance).Invoke(pbAbn, null);
         if (!map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("PunishingBirdEgg", true))
-            .Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == pbSig))
+            .Any(t => !birdBefore.Contains(t)))
         {
             throw new InvalidOperationException("PunishingBird ReturnQuietlyToEgg failed to spawn matching egg.");
         }
@@ -2477,7 +2482,7 @@ public static class GameplayValidation
         CleanupTestContainmentTerminal(derPlat);
 
         // 3e. HeartOfAspiration equip -> combat -> safe return
-        var (heartPlat1, _, heartTool1) = ContainToolOnPlatform(map, worker, "HeartOfAspiration", 0x4c430201);
+        var (heartPlat1, _, heartTool1) = ContainToolOnPlatform(map, worker, "HeartOfAspiration");
         Pawn heartTester = SpawnValidationColonist(map, map.Center);
         heartTool1.OnEquipped(heartTester);
         HediffDef heartBuffDef = DefDatabase<HediffDef>.GetNamed("LC_HeartOfAspirationBuff", true);
@@ -2511,8 +2516,8 @@ public static class GameplayValidation
         Pawn savedCaptive = SpawnValidationColonist(map, map.Center);
         var sqPlat = SpawnTestContainmentTerminal(map);
         Thing sqEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("SnowQueenEgg", true));
-        AbnormalityUtility.TransferSignature(sqEgg, 0x4c430203);
         if (!sqPlat.TryCaptureThing(sqEgg)) throw new InvalidOperationException("SnowQueenEgg failed to enter room containment.");
+        ValidationComponent.Remember(sqPlat.HeldPawn);
         if (sqPlat.HeldPawn?.def?.race?.renderTree?.defName != "SnowQueen")
             throw new InvalidOperationException("SnowQueen race missing SnowQueen RenderTreeDef.");
 
@@ -2546,7 +2551,7 @@ public static class GameplayValidation
         sqPlat.DynamicDrawPhaseAt(DrawPhase.Draw, sqPlat.DrawPos);
 
         // 3g. NotesFromCrazedResearcher study modifier (+10%), safe return, 60-damage explosion, and Portrait post-intercept order
-        var (notePlat, _, noteTool) = ContainToolOnPlatform(map, worker, "NotesFromCrazedResearcher", 0x4c430204);
+        var (notePlat, _, noteTool) = ContainToolOnPlatform(map, worker, "NotesFromCrazedResearcher");
         notePlat.DynamicDrawPhaseAt(DrawPhase.EnsureInitialized, notePlat.DrawPos);
         notePlat.DynamicDrawPhaseAt(DrawPhase.ParallelPreDraw, notePlat.DrawPos);
         notePlat.DynamicDrawPhaseAt(DrawPhase.Draw, notePlat.DrawPos);
@@ -2568,7 +2573,7 @@ public static class GameplayValidation
         CleanupTestContainmentTerminal(notePlat);
 
         Pawn noteVictim = SpawnValidationColonist(map, FindFarthestSafeCell(map, minColonistDist: 16));
-        var (noteBoomPlat, _, noteToolBoom) = ContainToolOnPlatform(map, noteVictim, "NotesFromCrazedResearcher", 0x4c430205);
+        var (noteBoomPlat, _, noteToolBoom) = ContainToolOnPlatform(map, noteVictim, "NotesFromCrazedResearcher");
         noteToolBoom.OnEquipped(noteVictim);
         noteVictim.TakeDamage(new DamageInfo(redDef, 65f, instigator: worker));
         if (!noteVictim.Dead)
@@ -2577,10 +2582,10 @@ public static class GameplayValidation
 
         // Portrait of Another World (ILCPawnDamageInterceptor) must intercept/redirect before NotesFromCrazedResearcher (ILCPawnPostInterceptDamageHandler)
         Pawn synergyWard = SpawnValidationColonist(map, FindFarthestSafeCell(map, minColonistDist: 18));
-        var (synergyPortraitPlat, _, synergyPortraitTool) = ContainToolOnPlatform(map, synergyWard, "PortraitOfAnotherWorld", 0x4c430206);
+        var (synergyPortraitPlat, _, synergyPortraitTool) = ContainToolOnPlatform(map, synergyWard, "PortraitOfAnotherWorld");
         synergyPortraitTool.OnToolUsed(synergyWard);
         Pawn synergySub = synergyPortraitTool.GetType().GetProperty("SubstitutePawn")?.GetValue(synergyPortraitTool) as Pawn;
-        var (synergyNotePlat, _, synergyNoteTool) = ContainToolOnPlatform(map, synergyWard, "NotesFromCrazedResearcher", 0x4c430207);
+        var (synergyNotePlat, _, synergyNoteTool) = ContainToolOnPlatform(map, synergyWard, "NotesFromCrazedResearcher");
         synergyNoteTool.OnEquipped(synergyWard);
         if (synergySub != null)
         {
@@ -2615,7 +2620,7 @@ public static class GameplayValidation
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
             if (plat.HeldPawn?.def?.defName == "HeartOfAspiration"
-                && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430202)
+                && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 CompAbnormalityTool tool = plat.HeldToolComp;
                 Pawn carrier = tool?.ActiveEquipper;
@@ -2636,7 +2641,7 @@ public static class GameplayValidation
                 foundSavedHeart = true;
             }
             else if (plat.HeldPawn?.def?.defName == "SnowQueen"
-                && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430203)
+                && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 CompAbnormality sq = plat.HeldPawn.GetComp<CompAbnormality>();
                 bool hasFrozen = (bool)sq.GetType().GetProperty("HasFrozenCaptive", BindingFlags.Public | BindingFlags.Instance).GetValue(sq);
@@ -2788,13 +2793,12 @@ public static class GameplayValidation
             IntVec3 cell = plat.Position;
 
             Thing egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(name + "Egg", true));
-            int sig = 0x4c430300 + pIndex++;
-            AbnormalityUtility.TransferSignature(egg, sig);
+            int workSeed = 0x4c430300 + pIndex++;
+            var eggsBefore = map.listerThings.ThingsOfDef(egg.def).ToHashSet();
             if (!plat.TryCaptureThing(egg)) throw new InvalidOperationException($"Phase3 egg failed to enter room containment: {name}");
 
             Pawn held = plat.HeldPawn ?? throw new InvalidOperationException($"Phase3 egg failed to enter containment: {name}");
             CompAbnormality abn = held.GetComp<CompAbnormality>() ?? throw new InvalidOperationException($"Phase3 missing CompAbnormality: {name}");
-            if (abn.biosignature != sig) throw new InvalidOperationException($"Phase3 identity mismatch: {name}");
 
             AbnormalityUtility.Discover(held.def);
             plat.GetGizmos().ToList();
@@ -2809,7 +2813,7 @@ public static class GameplayValidation
             if (rate <= 0f) throw new InvalidOperationException($"Phase3 worker cannot work on {name}: rate={rate}");
 
             abn.PeBoxComp.CurAmountIndiPebox = 0;
-            Rand.PushState(sig);
+            Rand.PushState(workSeed);
             try
             {
                 for (int i = 0; i < 24; i++) plat.Notify_StudyInterval(emp);
@@ -2836,8 +2840,8 @@ public static class GameplayValidation
             Find.WorldPawns.PassToWorld(held, PawnDiscardDecideMode.Discard);
             fx.Complete();
             Thing returnedEgg = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed(name + "Egg", true))
-                .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == sig);
-            if (returnedEgg == null) throw new InvalidOperationException($"Phase3 identity did not survive egg return: {name}");
+                .FirstOrDefault(t => !eggsBefore.Contains(t));
+            if (returnedEgg == null) throw new InvalidOperationException($"Phase3 missing returned egg: {name}");
             CleanupTestContainmentTerminal(plat);
             if (worker.Spawned) worker.DeSpawn();
             if (!worker.Destroyed) worker.Destroy();
@@ -2904,7 +2908,7 @@ public static class GameplayValidation
 
         // 3c. BackwardClock Level III charge 0->4, Level V rejection/activation, Time Rewind suppression + activator erasure
         Pawn tempWorker = SpawnValidationColonist(map, map.Center);
-        var (bcPlat, _, bcTool) = ContainToolOnPlatform(map, tempWorker, "BackwardClock", 0x4c430310);
+        var (bcPlat, _, bcTool) = ContainToolOnPlatform(map, tempWorker, "BackwardClock");
         PropertyInfo bcChargeProp = bcTool.GetType().GetProperty("ChargeLevel", BindingFlags.Public | BindingFlags.Instance);
         PropertyInfo bcRewindsProp = bcTool.GetType().GetProperty("TotalRewinds", BindingFlags.Public | BindingFlags.Instance);
 
@@ -2944,13 +2948,13 @@ public static class GameplayValidation
             throw new InvalidOperationException("BackwardClock at 4/4 should accept Level V employee for Time Rewind.");
 
         Pawn breachedJb = PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("JudgementBird", true), LCContainmentUtility.AbnormalityFaction);
-        int jbSig = breachedJb.GetComp<CompAbnormality>().biosignature;
+        var judgeBefore = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("JudgementBirdEgg")).ToHashSet();
         GenSpawn.Spawn(breachedJb, FindFarthestSafeCell(map), map);
         bcTool.OnToolUsed(lv5User);
         bcTool.TickWhileHeld();
         if (!lv5User.Destroyed || !breachedJb.Destroyed || (int)bcChargeProp.GetValue(bcTool) != 0 || (int)bcRewindsProp.GetValue(bcTool) != 1)
             throw new InvalidOperationException($"BackwardClock Time Rewind failed: activatorDestroyed={lv5User.Destroyed}, jbDestroyed={breachedJb.Destroyed}, charge={bcChargeProp.GetValue(bcTool)}, rewinds={bcRewindsProp.GetValue(bcTool)}.");
-        if (!map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("JudgementBirdEgg", true)).Any(t => t.TryGetComp<LC_CompEgg>()?.biosignature == jbSig))
+        if (!map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("JudgementBirdEgg", true)).Any(t => !judgeBefore.Contains(t)))
             throw new InvalidOperationException("BackwardClock Time Rewind did not return breached JudgementBird to its egg.");
 
         // Cleanup temporary Phase 3 test pawns & terminal room
@@ -2968,7 +2972,7 @@ public static class GameplayValidation
         saverStat.GetPawnStatusLevel(EPawnStatus.Prudence).Status = 60;
         saverStat.GetPawnStatusLevel(EPawnStatus.Temperance).Status = 60;
         saverStat.GetPawnStatusLevel(EPawnStatus.Justice).Status = 60;
-        var (savedBcPlat, _, savedBcTool) = ContainToolOnPlatform(map, saver, "BackwardClock", 0x4c430311);
+        var (savedBcPlat, _, savedBcTool) = ContainToolOnPlatform(map, saver, "BackwardClock", saveForReload: true);
         for (int i = 0; i < 3; i++) savedBcTool.OnToolUsed(saver);
         savedBcPlat.DynamicDrawPhaseAt(DrawPhase.EnsureInitialized, savedBcPlat.DrawPos);
         savedBcPlat.DynamicDrawPhaseAt(DrawPhase.ParallelPreDraw, savedBcPlat.DrawPos);
@@ -3365,7 +3369,12 @@ public static class GameplayValidation
             if (!sawExec)
                 throw new InvalidOperationException($"Expected execution animation '{expectedExecClip}' did not start on {wielder.equipment?.Primary?.def?.defName}.");
             if (!animClearedAfterExec || EgoWeaponAnimationManager.IsPlaying(wielder) || HasActiveSkillRunners())
-                throw new InvalidOperationException($"Execution animation '{expectedExecClip}' or skill runner did not expire cleanly within {maxTicks} ticks.");
+            {
+                EgoWeaponAnimationManager.TryGetActive(wielder, out var active);
+                var running = runnerDefNames.Where(n => DefDatabase<ThingDef>.GetNamedSilentFail(n) is { } def &&
+                    map.listerThings.ThingsOfDef(def).Count > 0);
+                throw new InvalidOperationException($"Execution '{expectedExecClip}' did not expire within {maxTicks} ticks: clip={active?.ClipId}, runners={string.Join(",", running)}, job={wielder.CurJobDef}.");
+            }
             int hediffsAfter = target.health?.hediffSet?.hediffs?.Count ?? 0;
             int missingAfter = target.health?.hediffSet?.hediffs?.Count(h => h is Hediff_MissingPart) ?? 0;
             float hpPctAfter = target.health?.summaryHealth?.SummaryHealthPercent ?? 1f;
@@ -4898,7 +4907,7 @@ public static class GameplayValidation
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
             if (plat.HeldPawn?.def?.defName == "BackwardClock"
-                && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430311)
+                && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 CompAbnormalityTool tool = plat.HeldToolComp;
                 int charge = (int)(tool?.GetType().GetProperty("ChargeLevel", BindingFlags.Public | BindingFlags.Instance)?.GetValue(tool) ?? -1);
@@ -5057,13 +5066,12 @@ public static class GameplayValidation
             IntVec3 cell = plat.Position;
 
             Thing egg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(name + "Egg", true));
-            int sig = 0x4c430400 + pIndex++;
-            AbnormalityUtility.TransferSignature(egg, sig);
+            int workSeed = 0x4c430400 + pIndex++;
+            var eggsBefore = map.listerThings.ThingsOfDef(egg.def).ToHashSet();
             if (!plat.TryCaptureThing(egg)) throw new InvalidOperationException($"Phase4 egg failed to enter room containment: {name}");
 
             Pawn held = plat.HeldPawn ?? throw new InvalidOperationException($"Phase4 egg failed to enter containment: {name}");
             CompAbnormality abn = held.GetComp<CompAbnormality>() ?? throw new InvalidOperationException($"Phase4 missing CompAbnormality: {name}");
-            if (abn.biosignature != sig) throw new InvalidOperationException($"Phase4 identity mismatch: {name}");
 
             AbnormalityUtility.Discover(held.def);
             plat.GetGizmos().ToList();
@@ -5079,7 +5087,7 @@ public static class GameplayValidation
 
             abn.PeBoxComp.CurAmountIndiPebox = 0;
             peTempField.SetValue(abn, 0);
-            Rand.PushState(sig);
+            Rand.PushState(workSeed);
             try
             {
                 for (int i = 0; i < 24; i++) plat.Notify_StudyInterval(emp);
@@ -5110,8 +5118,8 @@ public static class GameplayValidation
             Find.WorldPawns.PassToWorld(held, PawnDiscardDecideMode.Discard);
             fx.Complete();
             Thing returnedEgg = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed(name + "Egg", true))
-                .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == sig);
-            if (returnedEgg == null) throw new InvalidOperationException($"Phase4 identity did not survive egg return: {name}");
+                .FirstOrDefault(t => !eggsBefore.Contains(t));
+            if (returnedEgg == null) throw new InvalidOperationException($"Phase4 missing returned egg: {name}");
             returnedEgg.Destroy();
             CleanupTestContainmentTerminal(plat);
             if (worker.Spawned) worker.DeSpawn();
@@ -5153,11 +5161,10 @@ public static class GameplayValidation
         }
         CleanupTestContainmentTerminal(ppPlat);
 
-        int ppBreachSig = 0x4c43040A;
+        var puppyBefore = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("PpodaeEgg")).ToHashSet();
         Pawn breachedPpodae = PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("Ppodae", true), LCContainmentUtility.AbnormalityFaction);
         GenSpawn.Spawn(breachedPpodae, FindFarthestSafeCell(map), map);
         CompAbnormality breachedPpAbn = breachedPpodae.GetComp<CompAbnormality>();
-        breachedPpAbn.biosignature = ppBreachSig;
         breachedPpAbn.Notify_Escaped();
         breachedPpAbn.GetType().GetMethod("Notify_SlainHumanlike", BindingFlags.Public | BindingFlags.Instance).Invoke(breachedPpAbn, new object[] { ppWorker });
         MethodInfo ppTickBreached = breachedPpAbn.GetType().GetMethod("TickBreached", BindingFlags.Public | BindingFlags.Instance);
@@ -5166,7 +5173,7 @@ public static class GameplayValidation
             ppTickBreached.Invoke(breachedPpAbn, null);
         }
         Thing ppReturned = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("PpodaeEgg", true))
-            .FirstOrDefault(t => t.TryGetComp<LC_CompEgg>()?.biosignature == ppBreachSig);
+            .FirstOrDefault(t => !puppyBefore.Contains(t));
         if (!breachedPpodae.Destroyed || ppReturned == null)
         {
             throw new InvalidOperationException($"Ppodae failed to self-return to PpodaeEgg after humanlike kill: destroyed={breachedPpodae.Destroyed}, eggFound={ppReturned != null}");
@@ -5181,7 +5188,6 @@ public static class GameplayValidation
         var wdPlat = SpawnTestContainmentTerminal(map);
         IntVec3 wdCell = wdPlat.Position;
         Thing wdEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("WarmHeartedWoodsmanEgg", true));
-        AbnormalityUtility.TransferSignature(wdEgg, 0x4c430410);
         if (!wdPlat.TryCaptureThing(wdEgg)) throw new InvalidOperationException("WarmHeartedWoodsmanEgg failed to enter room containment.");
         Pawn wdPawn = wdPlat.HeldPawn;
         CompAbnormality wdAbn = wdPawn.GetComp<CompAbnormality>();
@@ -5257,8 +5263,8 @@ public static class GameplayValidation
         // Save/Reload fixture (0x4c430411): leave armed WarmHeartedWoodsman containment room on map for CheckReload
         var savedWdPlat = SpawnTestContainmentTerminal(map);
         Thing savedWdEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("WarmHeartedWoodsmanEgg", true));
-        AbnormalityUtility.TransferSignature(savedWdEgg, 0x4c430411);
         if (!savedWdPlat.TryCaptureThing(savedWdEgg)) throw new InvalidOperationException("Saved WarmHeartedWoodsmanEgg failed to enter room containment.");
+        ValidationComponent.Remember(savedWdPlat.HeldPawn);
         savedWdPlat.HeldPawn.GetComp<CompAbnormality>().QliphothCountCurrent = 0;
         if (!(bool)trapArmedProp.GetValue(savedWdPlat.HeldPawn.GetComp<CompAbnormality>()))
         {
@@ -5421,7 +5427,7 @@ public static class GameplayValidation
         foreach (Building_AbnormalityContainmentTerminal plat in map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>())
         {
             if (plat.HeldPawn?.def?.defName == "WarmHeartedWoodsman"
-                && plat.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430411)
+                && ValidationComponent.IsSaved(plat.HeldPawn))
             {
                 CompAbnormality wdAbn = plat.HeldPawn.GetComp<CompAbnormality>();
                 bool armed = (bool)(wdAbn?.GetType().GetProperty("IsHeartTrapArmed", BindingFlags.Public | BindingFlags.Instance)?.GetValue(wdAbn) ?? false);
@@ -5636,13 +5642,13 @@ public static class GameplayValidation
         }
 
         Thing oneSinEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("OneSinEgg", true));
-        AbnormalityUtility.TransferSignature(oneSinEgg, 0x4c430901);
         if (!terminal1.TryCaptureThing(oneSinEgg))
         {
             throw new InvalidOperationException("terminal1.TryCaptureThing(OneSinEgg) returned false.");
         }
 
         Pawn oneSinHeld = terminal1.HeldPawn ?? throw new InvalidOperationException("terminal1.HeldPawn is null after capturing OneSinEgg.");
+        ValidationComponent.Remember(oneSinHeld);
         CompAbnormalityHoldingPlatformTarget oneSinTarget = oneSinHeld.TryGetComp<CompAbnormalityHoldingPlatformTarget>();
         if (!oneSinHeld.Spawned || oneSinHeld.GetRoom() != room1 || oneSinTarget == null || !oneSinTarget.CurrentlyContainedInRoom)
         {
@@ -5895,7 +5901,6 @@ public static class GameplayValidation
         int breachedBeforeBird = (int)countForestBirds.Invoke(null, new object[] { map });
 
         Thing birdEgg = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("PunishingBirdEgg", true));
-        AbnormalityUtility.TransferSignature(birdEgg, 0x4c430902);
         if (!terminal2.TryCaptureThing(birdEgg))
         {
             throw new InvalidOperationException("terminal2.TryCaptureThing(PunishingBirdEgg) returned false.");
@@ -6227,7 +6232,7 @@ public static class GameplayValidation
         Building_AbnormalityContainmentTerminal savedTerminal = map.listerBuildings
             .AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>()
             .FirstOrDefault(t => t.HeldPawn?.def?.defName == "OneSin"
-                && t.HeldPawn.GetComp<CompAbnormality>()?.biosignature == 0x4c430901);
+                && ValidationComponent.IsSaved(t.HeldPawn));
 
         if (savedTerminal == null)
         {

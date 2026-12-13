@@ -14,6 +14,26 @@ public class ValidationComponent : GameComponent
     private int frames;
     public ValidationComponent(Game game) { }
 
+    // 只在隔离测试存档中记录原版 Thing ID，生产代码无需维护额外的对象标记。
+    private Dictionary<string, int> fixtures = new();
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Collections.Look(ref fixtures, "validationObjects", LookMode.Value, LookMode.Value);
+    }
+
+    internal static void Remember(Thing thing, string key = null)
+    {
+        Current.Game.GetComponent<ValidationComponent>().fixtures[key ?? thing.def.defName] = thing.thingIDNumber;
+    }
+
+    internal static bool IsSaved(Thing thing, string key = null)
+    {
+        return thing != null && Current.Game.GetComponent<ValidationComponent>().fixtures
+            .TryGetValue(key ?? thing.def.defName, out int id) && id == thing.thingIDNumber;
+    }
+
     public override void GameComponentUpdate()
     {
         if (!Startup.Enabled || ran || Current.ProgramState != ProgramState.Playing || Find.CurrentMap == null)
@@ -72,6 +92,7 @@ public class ValidationComponent : GameComponent
             if (employee == null) throw new InvalidOperationException("Employee status component is missing.");
             var renderCheck = new AnimationValidation();
             renderCheck.Check(testWorker);
+            int maskedCount = 0;
             foreach (var kind in DefDatabase<PawnKindDef>.AllDefsListForReading.Where(Startup.IsSeries).ToList())
             {
                 try
@@ -82,6 +103,16 @@ public class ValidationComponent : GameComponent
                     pawn.Drawer.renderer.EnsureGraphicsInitialized();
                     pawn.Drawer.renderer.RenderPawnAt(pawn.DrawPos);
                     renderCheck.Check(pawn);
+                    if (pawn is LC_EntityBasePawn && AbnormalityUtility.ResolveCodexEntry(pawn.def) is { } entry
+                        && !LCAnomalyCore.GameComponent.GameComponent_LC.Instance.HasCodexIntel(entry, LCAnomalyCore.Defs.CodexIntelSection.BasicInfo))
+                    {
+                        string code = entry.ResolvedContainmentCode;
+                        if (code.NullOrEmpty() || code == entry.defName) code = "???";
+                        if (pawn.LabelShort != code || pawn.LabelCap.ToString() != code || pawn.KindLabel != code ||
+                            pawn.NameShortColored.ToString() != code)
+                            throw new InvalidOperationException($"Unmasked {kind.defName}: {pawn.LabelCap} / {pawn.KindLabel}, expected {code}.");
+                        maskedCount++;
+                    }
                     pawn.GetGizmos().ToList();
                     var abnormality = pawn.GetComp<CompAbnormality>();
                     if (abnormality != null)
@@ -102,6 +133,7 @@ public class ValidationComponent : GameComponent
                 catch (Exception e) { Log.Error("[LC17 Validation] Pawn " + kind.defName + ": " + e); }
             }
             renderCheck.Finish();
+            Log.Message($"[LC17 Validation] MASK PASS; count={maskedCount}");
             foreach (var def in DefDatabase<ThingDef>.AllDefsListForReading.Where(Startup.IsSeries)
                 .Where(d => (d.category == ThingCategory.Item || d.category == ThingCategory.Building) &&
                     !typeof(Corpse).IsAssignableFrom(d.thingClass)).ToList())

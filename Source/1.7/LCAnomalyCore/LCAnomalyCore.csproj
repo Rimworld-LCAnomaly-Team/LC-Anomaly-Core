@@ -58,6 +58,8 @@
     <Compile Include="Comp\CompAbnormalityStudyUnlocks.cs" />
     <Compile Include="Comp\LC_EntityBaseThing.cs" />
     <Compile Include="Comp\LC_EntityBasePawn.cs" />
+    <Compile Include="Patch\Patch_AbnormalityKindLabel.cs" />
+    <Compile Include="Patch\Patch_AbnormalityPluralLabel.cs" />
     <Compile Include="Comp\LC_ToolEntityPawn.cs" />
     <Compile Include="Comp\Pawns\CompPawnStatus.cs" />
     <Compile Include="Comp\Pawns\EPawnStatus.cs" />

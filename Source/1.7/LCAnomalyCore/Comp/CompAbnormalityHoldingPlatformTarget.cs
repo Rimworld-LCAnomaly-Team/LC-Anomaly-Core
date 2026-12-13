@@ -220,7 +220,7 @@ namespace LCAnomalyCore.Comp
             }
         }
 
-        /// <summary>根据蛋上的 heldPawnKind 生成对应异常实体并继承生物特征与研究进度。</summary>
+        /// <summary>根据蛋上的 heldPawnKind 生成对应异常实体并继承研究进度。</summary>
         internal Pawn CreateHeldPawnFromEgg()
         {
             if (Props.heldPawnKind == null)
@@ -236,14 +236,9 @@ namespace LCAnomalyCore.Comp
             LC_CompEgg egg = parent.GetComp<LC_CompEgg>();
             if (egg != null)
             {
-                if (egg.Props.shouldTransferBioSignature)
+                if (egg.Props.resetStudyCooldown && pawn3.TryGetComp<CompAbnormalityStudiable>(out var study))
                 {
-                    AbnormalityUtility.TransferSignature(pawn3, egg.biosignature);
-
-                    if (pawn3.TryGetComp<CompAbnormalityStudiable>(out var comp1))
-                    {
-                        comp1.lastStudiedTick = Find.TickManager.TicksGame;
-                    }
+                    study.lastStudiedTick = Find.TickManager.TicksGame;
                 }
 
                 var component = Components.LC;

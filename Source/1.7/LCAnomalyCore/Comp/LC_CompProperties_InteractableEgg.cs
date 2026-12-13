@@ -8,9 +8,9 @@ namespace LCAnomalyCore.Comp
     public class LC_CompProperties_InteractableEgg : CompProperties_Interactable
     {
         /// <summary>
-        /// XML：是否保持生物特征
+        /// 从蛋收容后是否重置工作冷却
         /// </summary>
-        public bool shouldTransferBioSignature;
+        public bool resetStudyCooldown;
 
         /// <summary>
         /// Comp

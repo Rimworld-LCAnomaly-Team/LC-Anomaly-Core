@@ -9,6 +9,25 @@ namespace LCAnomalyCore.Comp
     /// </summary>
     public class LC_EntityBasePawn : Pawn
     {
+        private Defs.AbnormalityCodexEntryDef codexEntry;
+
+        // 只缓存静态条目。购买基础情报和研究自动解锁都应立即改变现有单位的名称。
+        internal string MaskedLabel
+        {
+            get
+            {
+                var lc = GameComponent.GameComponent_LC.Instance;
+                if (lc == null || def == null) return null;
+                var entry = codexEntry ??= AbnormalityUtility.ResolveCodexEntry(def);
+                if (entry == null || lc.HasCodexIntel(entry, Defs.CodexIntelSection.BasicInfo)) return null;
+                string code = entry.ResolvedContainmentCode;
+                return code.NullOrEmpty() || code == entry.defName ? "???" : code;
+            }
+        }
+
+        public override string LabelNoCount => MaskedLabel ?? base.LabelNoCount;
+        public override string LabelShort => MaskedLabel ?? base.LabelShort;
+
         /// <summary>
         /// LC的实体Comp
         /// </summary>
