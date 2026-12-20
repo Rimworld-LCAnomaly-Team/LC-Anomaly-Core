@@ -14,8 +14,8 @@ internal static class RaceApparelValidation
     {
         ("miho.fortifiedoutremer", "Miho", "Alien_Miho", "Miho_Colonist", ["Female", "Thin"], 22, 1),
         ("asel.monolynrace", "Monolyn", "MNRace", "Monolyn_WandererPlayer", ["Thin"], 22, 0),
-        ("ancot.kiirorace", "Kiiro", "Kiiro_Race", "Kiiro_Colonist", ["Female"], 1, 1),
-        ("ancot.milirarace", "Milira", "Milira_Race", "Milira_Colonist", ["Female"], 1, 0)
+        ("ancot.kiirorace", "Kiiro", "Kiiro_Race", "Kiiro_Colonist", ["Female"], 22, 1),
+        ("ancot.milirarace", "Milira", "Milira_Race", "Milira_Colonist", ["Female"], 22, 0)
     };
 
     public static void Run(Map map)
@@ -36,6 +36,7 @@ internal static class RaceApparelValidation
             return;
         }
         string output = Environment.GetEnvironmentVariable("LC17_HAR_FRAMES");
+        int size = RenderSize();
         if (!string.IsNullOrWhiteSpace(output)) Directory.CreateDirectory(output);
         bool loading = Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "load";
         string legacyId = Environment.GetEnvironmentVariable("LC17_HAR_LEGACY_BENCH_ID");
@@ -53,23 +54,30 @@ internal static class RaceApparelValidation
                     $"{gear.ThingID} x{gear.stackCount} at {gear.Position}, class={gear.GetType().Name}, hp={gear.HitPoints}.");
             Log.Message($"[LC17 Validation] HAR MIGRATION PASS; bench={benchId}; plasteel={recovered.stackCount}; gear={gear.ThingID}");
         }
-        int outfits = 0;
+        int outfits = 0, restored = 0;
         var har = AccessTools.TypeByName("AlienRace.RaceRestrictionSettings")
             ?? throw new InvalidOperationException("HAR assembly is not loaded.");
         var canWear = AccessTools.Method(har, "CanWear", [typeof(ThingDef), typeof(ThingDef)])
             ?? throw new InvalidOperationException("HAR CanWear entry point changed.");
+        // An entire suite runs in one game frame. Reuse the CPU readback instead of queuing
+        // hundreds of full-size Texture2Ds for destruction at the end of that frame.
+        var render = RenderTexture.GetTemporary(size, size, 24);
+        Texture2D frame = null;
         Rand.PushState(121517);
         try
         {
+            if (!string.IsNullOrWhiteSpace(output))
+                frame = new Texture2D(size, size, TextureFormat.RGBA32, false);
             foreach (var test in active)
             {
                 var route = DefDatabase<RaceApparelGraphicDef>.GetNamed("LC_RaceApparel_" + test.name);
                 var race = DefDatabase<ThingDef>.GetNamed(test.race);
                 var kind = DefDatabase<PawnKindDef>.GetNamed(test.kind);
                 if (kind.race != race || route.raceDefName != test.race ||
+                    route.entries.Count != test.suits + test.accessories ||
                     route.entries.Select(e => e.apparelDefName).Distinct().Count() != test.suits + test.accessories ||
-                    route.entries.Count(e => e.apparelDefName.StartsWith("Apparel_")) != test.suits ||
-                    route.entries.Count(e => e.apparelDefName.StartsWith("Accessory_")) != test.accessories)
+                    route.entries.Count(e => e.apparelDefName.StartsWith("Apparel_") && e.apparelDefName.EndsWith("Suit")) != test.suits ||
+                    route.entries.Count(e => e.apparelDefName == "Accessory_MeatLantern") != test.accessories)
                     throw new InvalidOperationException($"HAR coverage mismatch for {test.name}.");
                 foreach (string body in test.bodies)
                 {
@@ -86,7 +94,8 @@ internal static class RaceApparelValidation
                             var item = pawn.apparel.WornApparel.Single(a => a.def.defName == entry.apparelDefName);
                             CheckGraphic(pawn, item, entry, body);
                         }
-                        Render(pawn, output, marker + "_loaded");
+                        Render(pawn, output, marker + "_loaded", render, frame);
+                        restored++;
                         Log.Message($"[LC17 Validation] HAR RESTORED; pawn={marker}; items={retained.Length}");
                     }
                     else
@@ -121,7 +130,7 @@ internal static class RaceApparelValidation
                             DrawOnMap(pawn);
                             Log.Message($"[LC17 Validation] HAR FALLBACK; race={test.name}; body={body}; Hulk -> {fallback}");
                         }
-                        Render(pawn, output, $"{test.name}_{body}_{def.defName}");
+                        Render(pawn, output, $"{test.name}_{body}_{def.defName}", render, frame);
                         pawn.apparel.DestroyAll();
                         outfits++;
                     }
@@ -131,9 +140,14 @@ internal static class RaceApparelValidation
                     Log.Message($"[LC17 Validation] HAR WORN; race={test.name}; body={body}; entries={route.entries.Count}");
                 }
             }
-            Log.Message($"[LC17 Validation] HAR PASS; races={active.Length}; outfits={outfits}; renders={outfits * 4}");
+            Log.Message($"[LC17 Validation] HAR PASS; races={active.Length}; outfits={outfits}; renders={outfits * 4}; restoredRenders={restored * 4}; size={size}");
         }
-        finally { Rand.PopState(); }
+        finally
+        {
+            Rand.PopState();
+            if (frame != null) UnityEngine.Object.Destroy(frame);
+            RenderTexture.ReleaseTemporary(render);
+        }
     }
 
     private static void CheckUnmapped(Pawn pawn, System.Reflection.MethodInfo canWear)
@@ -189,22 +203,31 @@ internal static class RaceApparelValidation
                 throw new InvalidOperationException($"HAR missing texture: {path}_{facing}.");
     }
 
-    private static void Render(Pawn pawn, string output, string id)
+    private static int RenderSize()
+    {
+        string raw = Environment.GetEnvironmentVariable("LC17_HAR_RENDER_SIZE");
+        if (string.IsNullOrWhiteSpace(raw)) return 256;
+        if (int.TryParse(raw, out int size) && size is >= 64 and <= 4096) return size;
+        throw new ArgumentException("LC17_HAR_RENDER_SIZE must be an integer in 64..4096, e.g. 256, 512 or 1024.");
+    }
+
+    private static void Render(Pawn pawn, string output, string id, RenderTexture render, Texture2D frame)
     {
         pawn.Drawer.renderer.SetAllGraphicsDirty();
         pawn.Drawer.renderer.EnsureGraphicsInitialized();
-        var render = RenderTexture.GetTemporary(256, 256, 24);
-        try
+        foreach (var facing in new[] { Rot4.South, Rot4.East, Rot4.North, Rot4.West })
         {
-            foreach (var facing in new[] { Rot4.South, Rot4.East, Rot4.North, Rot4.West })
+            Find.PawnCacheRenderer.RenderPawn(pawn, render, Vector3.zero, 0.7f, 0f, facing);
+            if (frame == null) continue;
+            var previous = RenderTexture.active;
+            try
             {
-                Find.PawnCacheRenderer.RenderPawn(pawn, render, Vector3.zero, 0.7f, 0f, facing);
-                if (string.IsNullOrWhiteSpace(output)) continue;
-                var frame = render.CreateTexture2D(TextureFormat.RGBA32, false);
-                try { File.WriteAllBytes(Path.Combine(output, $"{id}_{facing.AsInt}.png"), frame.EncodeToPNG()); }
-                finally { UnityEngine.Object.Destroy(frame); }
+                RenderTexture.active = render;
+                frame.ReadPixels(new Rect(0, 0, render.width, render.height), 0, 0);
+                frame.Apply();
             }
+            finally { RenderTexture.active = previous; }
+            File.WriteAllBytes(Path.Combine(output, $"{id}_{facing.AsInt}.png"), frame.EncodeToPNG());
         }
-        finally { RenderTexture.ReleaseTemporary(render); }
     }
 }
