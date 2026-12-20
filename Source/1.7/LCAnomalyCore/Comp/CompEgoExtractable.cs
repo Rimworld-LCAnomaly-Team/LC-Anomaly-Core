@@ -143,12 +143,8 @@ namespace LCAnomalyCore.Comp
         /// <returns></returns>
         protected virtual bool CheckIfExtractEGO(EGO_TYPE type)
         {
-            if (!HasReachedMaxExtractAmount(type))
-            {
-                return ConsumePebox(type);
-            }
-
-            return false;
+            return !HasReachedMaxExtractAmount(type) && PeBoxComp?.Props.peBoxDef != null
+                && PeBoxComp.CurAmountIndiPebox >= GetExtractPeBoxCost(type);
         }
 
         /// <summary>
@@ -157,36 +153,39 @@ namespace LCAnomalyCore.Comp
         /// <param name="type">EGO类型</param>
         protected virtual void ExtractEGO(EGO_TYPE type)
         {
-            if (CheckIfExtractEGO(type))
-            {
-                ThingDef ego;
-
-                switch (type)
-                {
-                    case EGO_TYPE.Weapon:
-                        ego = Props.weaponExtracted;
-                        CurAmountWeapon++;
-                        break;
-
-                    case EGO_TYPE.Armor:
-                        ego = Props.armorExtracted;
-                        CurAmountArmor++;
-                        break;
-
-                    default:
-                        return;
-                }
-
-                Thing thing = ThingMaker.MakeThing(ego);
-                thing.stackCount = 1;
-                GenPlace.TryPlaceThing(thing, parent.PositionHeld, parent.MapHeld, ThingPlaceMode.Near);
-                OnAnyEgoExtracted?.Invoke(this, type, ego);
-                Messages.Message("EGOExtractSucceedText".Translate() + thing.def.label.Translate(), MessageTypeDefOf.TaskCompletion, false);
-            }
-            else
+            if (!CheckIfExtractEGO(type))
             {
                 Messages.Message("EGOExtractFailedByPeBoxConsumeText".Translate(), MessageTypeDefOf.RejectInput, false);
+                return;
             }
+
+            Map map = parent.MapHeld;
+            ThingDef ego = type == EGO_TYPE.Weapon ? Props.weaponExtracted : Props.armorExtracted;
+            if (map == null || ego == null || !parent.PositionHeld.InBounds(map))
+            {
+                Messages.Message("LC_Ego_PlacementFailed".Translate(), MessageTypeDefOf.RejectInput, false);
+                return;
+            }
+
+            // E.G.O 单件不可堆叠。落地后再扣款，如果放置回调改变了余额则回收本次生成的装备。
+            Thing thing = ThingMaker.MakeThing(ego);
+            if (thing == null || !GenPlace.TryPlaceThing(thing, parent.PositionHeld, map, ThingPlaceMode.Near)
+                || !thing.Spawned)
+            {
+                Messages.Message("LC_Ego_PlacementFailed".Translate(), MessageTypeDefOf.RejectInput, false);
+                return;
+            }
+            if (HasReachedMaxExtractAmount(type) || !ConsumePebox(type))
+            {
+                thing.Destroy();
+                Messages.Message("EGOExtractFailedByPeBoxConsumeText".Translate(), MessageTypeDefOf.RejectInput, false);
+                return;
+            }
+
+            if (type == EGO_TYPE.Weapon) CurAmountWeapon++;
+            else CurAmountArmor++;
+            OnAnyEgoExtracted?.Invoke(this, type, ego);
+            Messages.Message("EGOExtractSucceedText".Translate() + thing.LabelCap, MessageTypeDefOf.TaskCompletion, false);
         }
 
         /// <summary>

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <LanguageData>
   <LC_Extract_GizmoLabel>Extract Abnormality</LC_Extract_GizmoLabel>
-  <LC_Extract_GizmoDesc>Open the Lobotomy Corporation 3-Choice Abnormality Extraction terminal to manifest a new Abnormality container beside this structure.</LC_Extract_GizmoDesc>
+  <LC_Extract_GizmoDesc>Open the extraction terminal and choose one of three Abnormality containers.</LC_Extract_GizmoDesc>
 
   <LC_Extract_WindowTitle>ABNORMALITY EXTRACTION</LC_Extract_WindowTitle>
   <LC_Extract_SubtitlePrep>Select resonance depth from the Well to draw three candidate containment boxes.</LC_Extract_SubtitlePrep>
-  <LC_Extract_SubtitleDrawing>Review the classification code and whispered quote. Select one box to manifest.</LC_Extract_SubtitleDrawing>
+  <LC_Extract_SubtitleDrawing>Choose by code and quote. Unlock basic information in the codex to reveal the name.</LC_Extract_SubtitleDrawing>
 
   <LC_Extract_NoMap>No active colony map found for extraction.</LC_Extract_NoMap>
   <LC_Extract_CogitoStock>Cogito: {0}</LC_Extract_CogitoStock>
@@ -21,7 +21,7 @@
   <LC_Extract_NoPending>There is no active extraction draw in progress.</LC_Extract_NoPending>
   <LC_Extract_RerollUsed>This draw has already used its one re-extraction attempt.</LC_Extract_RerollUsed>
   <LC_Extract_SelectCardFirst>Select one of the three containment boxes first.</LC_Extract_SelectCardFirst>
-  <LC_Extract_SuccessMsg>Abnormality extraction complete: {0} has materialized beside the extraction terminal.</LC_Extract_SuccessMsg>
+  <LC_Extract_SuccessMsg>The container for {0} has arrived. Click this message to locate it.</LC_Extract_SuccessMsg>
 
   <LC_Extract_InspectPending>Status: 3 candidate containment boxes awaiting Manager selection.</LC_Extract_InspectPending>
   <LC_Extract_InspectCooldown>Status: Resonance cooling down ({0} remaining).</LC_Extract_InspectCooldown>
@@ -35,9 +35,9 @@
   <LC_Extract_TierCost>{0} Cogito / {1} Enk-Box</LC_Extract_TierCost>
 
   <LC_Extract_Tier_Standard_Label>Standard Resonance</LC_Extract_Tier_Standard_Label>
-  <LC_Extract_Tier_Standard_Desc>Balanced Lobotomy protocol drawing from ZAYIN, TETH, and HE tiers. Eligible for the free First-Charter draw.</LC_Extract_Tier_Standard_Desc>
+  <LC_Extract_Tier_Standard_Desc>ZAYIN, TETH and HE. Free first draw. Non-tool ZAYIN or TETH picks on that draw can start work immediately.</LC_Extract_Tier_Standard_Desc>
   <LC_Extract_Tier_Shallow_Label>Shallow Layer</LC_Extract_Tier_Shallow_Label>
-  <LC_Extract_Tier_Shallow_Desc>Safe early-facility extraction focused on ZAYIN and TETH Abnormalities. Eligible for the free First-Charter draw.</LC_Extract_Tier_Shallow_Desc>
+  <LC_Extract_Tier_Shallow_Desc>Favors ZAYIN and TETH. Free first draw. Non-tool picks in these tiers can start work immediately on that draw.</LC_Extract_Tier_Shallow_Desc>
   <LC_Extract_Tier_Mid_Label>Mid-Layer Resonance</LC_Extract_Tier_Mid_Label>
   <LC_Extract_Tier_Mid_Desc>Moderate energy output targeting TETH and HE class Abnormalities with stronger E.G.O yield.</LC_Extract_Tier_Mid_Desc>
   <LC_Extract_Tier_Deep_Label>Deep Layer Resonance</LC_Extract_Tier_Deep_Label>

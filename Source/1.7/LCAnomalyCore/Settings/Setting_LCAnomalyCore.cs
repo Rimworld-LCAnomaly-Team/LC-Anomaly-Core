@@ -64,6 +64,7 @@ namespace LCAnomalyCore.Settings
         /// 是否启用LC警报音乐
         /// </summary>
         public bool If_EnableLCWarningMusic = true;
+        public bool If_EnableLCWarningOverlay = true;
 
         /// <summary>
         /// 是否启用自定义警报点数降低选项
@@ -174,6 +175,7 @@ namespace LCAnomalyCore.Settings
             //是否开启
             Scribe_Values.Look<bool>(ref this.If_EnableLCWarning, "If_EnableLCWarning", true, false);
             Scribe_Values.Look<bool>(ref this.If_EnableLCWarningMusic, "If_EnableLCWarningMusic", true, false);
+            Scribe_Values.Look(ref If_EnableLCWarningOverlay, "If_EnableLCWarningOverlay", true);
 
             //计算周期
             Scribe_Values.Look<bool>(ref this.If_EnableCustomWarningFadeOption, "If_EnableCustomWarningFadeOption", false, false);

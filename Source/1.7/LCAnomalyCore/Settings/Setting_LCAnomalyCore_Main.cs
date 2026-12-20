@@ -299,6 +299,9 @@ namespace LCAnomalyCore.Settings
                 y += 40;
                 Widgets.Checkbox(70f, y, ref Settings.If_EnableLCWarningMusic, 25f, false, false, null, null);
                 Widgets.Label(new Rect(105f, y + 1f, inRect.width - 50f, 25f), Translator.Translate("If_EnableLCWarningMusicText"));
+                y += 40;
+                Widgets.Checkbox(70f, y, ref Settings.If_EnableLCWarningOverlay, 25f);
+                Widgets.Label(new Rect(105f, y + 1f, inRect.width - 110f, 25f), "LC_EnableWarningOverlay".Translate());
 
                 //警报点数降低
                 y += 40;

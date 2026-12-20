@@ -512,7 +512,16 @@ namespace LCAnomalyCore.UI
             string disableReason = null;
             if (previewEmployee == null || unit == null || heldPawn == null)
             {
-                disableReason = "LC_WorkPreview_NoEmployees".Translate();
+                disableReason = "LC_GuideNoStaff".Translate();
+            }
+            else if (unit is Building_AbnormalityContainmentTerminal terminal && !terminal.IsRoomValidForContainment(out string roomReason))
+            {
+                disableReason = roomReason;
+            }
+            else if (heldPawn.GetComp<CompAbnormality>() is CompAbnormality entity
+                && !entity.CanBeStudiedNow(out string reason) && !reason.NullOrEmpty())
+            {
+                disableReason = reason;
             }
             else if (unit.CompAbnormalityStudiable == null || !unit.CompAbnormalityStudiable.CurrentlyStudiable())
             {
@@ -520,9 +529,13 @@ namespace LCAnomalyCore.UI
                     ? "LC_CanBeStudiedInDuration".Translate(unit.CompAbnormalityStudiable.TicksTilNextStudy.ToStringTicksToPeriod()).CapitalizeFirst()
                     : "LC_WorkPreview_NotStudiableNow".Translate();
             }
-            else if (!previewEmployee.CanReserveAndReach(heldPawn, PathEndMode.Touch, Danger.Deadly, 1, -1, null, ignoreOtherReservations: true))
+            else if (!previewEmployee.CanReserve(unit.UnitThing))
             {
-                disableReason = "NoPath".Translate().CapitalizeFirst();
+                disableReason = "LC_GuideBusy".Translate();
+            }
+            else if (!previewEmployee.CanReserveAndReach(heldPawn, PathEndMode.Touch, Danger.Deadly))
+            {
+                disableReason = "LC_GuideAccess".Translate();
             }
 
             GUI.color = Color.white;

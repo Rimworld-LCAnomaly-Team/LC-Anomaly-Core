@@ -2,7 +2,9 @@
     [string]$RimWorldRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path,
     [ValidateSet('English', 'ChineseSimplified')][string]$Language = 'English',
     [ValidateSet('WithoutAnomaly', 'All', 'BaseGame')][string]$DlcProfile = 'WithoutAnomaly',
+    [ValidateSet('Family','Release','Starter','Stress','Races','Ancot','Miho','Monolyn')][string]$Suite = 'Family',
     [switch]$StartupOnly,
+    [string]$LoadSave,
     [int]$TimeoutSeconds = 180
 )
 
@@ -10,7 +12,15 @@ $ErrorActionPreference = 'Stop'
 $coreRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $artifactRoot = Join-Path $coreRoot '.runtime-test-1.7'
 $testRoot = Join-Path $artifactRoot "$DlcProfile-$Language"
+if ($Suite -ne 'Family') { $testRoot = Join-Path $artifactRoot "$Suite-$DlcProfile-$Language" }
+if ($LoadSave) {
+    if ($StartupOnly) { throw 'LoadSave and StartupOnly are mutually exclusive.' }
+    $testRoot += '-Imported'
+    New-Item -ItemType Directory -Path (Join-Path $testRoot 'Saves') -Force | Out-Null
+    Copy-Item -LiteralPath $LoadSave -Destination (Join-Path $testRoot 'Saves/LC17_Validation.rws') -Force
+}
 $injectedDll = Join-Path $coreRoot '1.7\Assemblies\RuntimeValidation.dll'
+if (Test-Path -LiteralPath $injectedDll) { throw "Validation assembly already present: $injectedDll" }
 $harnessProject = Join-Path $PSScriptRoot 'RuntimeValidation\RuntimeValidation.csproj'
 & dotnet build $harnessProject -c Release --nologo -v:q "/p:RimWorldRoot=$RimWorldRoot"
 if ($LASTEXITCODE -ne 0) { throw 'Runtime validation harness failed to build.' }
@@ -25,6 +35,18 @@ $ids = @(
 )
 if ($DlcProfile -eq 'WithoutAnomaly') { $ids = @($ids | Where-Object { $_ -ne 'ludeon.rimworld.anomaly' }) }
 if ($DlcProfile -eq 'BaseGame') { $ids = @($ids | Where-Object { $_ -notlike 'ludeon.rimworld.*' }) }
+if ($Suite -ne 'Family') {
+    $ids = @($ids | Where-Object { $_ -eq 'brrainz.harmony' -or $_ -like 'ludeon.*' })
+    $raceTest = $Suite -in 'Races','Ancot','Monolyn','Miho'
+    if ($raceTest) {
+        $ids += 'erdelf.humanoidalienraces'
+        if ($Suite -in 'Races','Ancot') { $ids += 'ancot.ancotlibrary','ancot.kiirorace','ancot.milirarace' }
+        if ($Suite -in 'Races','Monolyn') { $ids += 'asel.monolynrace' }
+        if ($Suite -in 'Races','Miho') { $ids += 'miho.fortifiedoutremer' }
+    }
+    $ids += 'darthcy.lc.anomalycore','darthcy.lc.abnormalities'
+    if ($raceTest) { $ids += 'darthcy.lc.har.patch' }
+}
 $gameVersion = ((Get-Content -LiteralPath (Join-Path $RimWorldRoot 'Version.txt') -TotalCount 1) -split '\s+')[0]
 $config = "<ModsConfigData><version>$gameVersion</version><activeMods>" +
     (($ids | ForEach-Object { "<li>$_</li>" }) -join '') + '</activeMods><knownExpansions>' +
@@ -53,12 +75,15 @@ $prefs.Save($prefsPath)
 $previousEnabled = $env:LC17_RUNTIME_TEST
 $previousMode = $env:LC17_TEST_MODE
 $previousProfile = $env:LC17_DLC_PROFILE
+$previousSuite = $env:LC17_TEST_SUITE
 $process = $null
 try {
     Copy-Item -LiteralPath (Join-Path $artifactRoot 'Harness\RuntimeValidation.dll') -Destination $injectedDll -Force
     $env:LC17_RUNTIME_TEST = '1'
     $env:LC17_DLC_PROFILE = $DlcProfile
-    $stages = if ($StartupOnly) { @('startup') } else { @('map', 'load') }
+    $env:LC17_TEST_SUITE = $Suite
+    $stages = if ($StartupOnly) { @('startup') } elseif ($LoadSave) { @('load') } else { @('map', 'load') }
+    $diagnostics = @()
     foreach ($stage in $stages) {
         $env:LC17_TEST_MODE = $stage
         $log = Join-Path $testRoot "$Language-$stage.log"
@@ -103,10 +128,14 @@ try {
             }
         }
         if ($errors -or $translationErrors) {
-            throw "Runtime validation failed:`n$(($errors + $translationErrors.Line) -join "`n")"
+            # 即使种族上游有翻译或交叉引用错误，也收集读档证据。整套仍报告失败。
+            $diagnostics += @($errors) + @($translationErrors.Line)
+            Write-Warning "$Language $stage completed with diagnostics; log: $log"
+            continue
         }
         Write-Host "$Language $stage passed; log: $log"
     }
+    if ($diagnostics.Count -gt 0) { throw "Runtime validation failed:`n$($diagnostics -join "`n")" }
 }
 finally {
     if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
@@ -114,4 +143,5 @@ finally {
     $env:LC17_RUNTIME_TEST = $previousEnabled
     $env:LC17_TEST_MODE = $previousMode
     $env:LC17_DLC_PROFILE = $previousProfile
+    $env:LC17_TEST_SUITE = $previousSuite
 }

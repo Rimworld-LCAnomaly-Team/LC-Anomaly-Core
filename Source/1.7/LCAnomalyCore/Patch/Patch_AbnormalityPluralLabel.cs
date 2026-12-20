@@ -13,5 +13,7 @@ public static class Patch_AbnormalityPluralLabel
     {
         if (thing is LC_EntityBasePawn entity && entity.MaskedLabel is string code)
             __result = code;
+        else if (thing?.def is Defs.ThingDef_AbnormalityEgg && thing.TryGetComp<LC_CompEgg>() is { } egg)
+            __result = egg.TransformLabel(__result);
     }
 }

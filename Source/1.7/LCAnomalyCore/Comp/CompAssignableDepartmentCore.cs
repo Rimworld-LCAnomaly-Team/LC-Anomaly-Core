@@ -20,6 +20,18 @@ namespace LCAnomalyCore.Comp
         /// </summary>
         public new CompProperties_AssignableDepartmentCore Props => (CompProperties_AssignableDepartmentCore)props;
 
+        public override void PostSpawnSetup(bool respawningAfterLoad)
+        {
+            base.PostSpawnSetup(respawningAfterLoad);
+            DepartmentCoreUtility.RegisterCore((Building_DepartmentCore)parent);
+        }
+
+        public override void PostDeSpawn(Map map, DestroyMode mode = DestroyMode.Vanish)
+        {
+            DepartmentCoreUtility.UnregisterCore(map, (Building_DepartmentCore)parent);
+            base.PostDeSpawn(map, mode);
+        }
+
         /// <summary>
         /// 候选者列表
         /// </summary>
@@ -52,57 +64,101 @@ namespace LCAnomalyCore.Comp
                 };
 
                 //不存在可分配工作的单位，就禁用按钮
-                if (!AssigningCandidates.Any<Pawn>())
+                if (assignedPawns.Count == 0 && !AssigningCandidates.Any())
                     command_Action.Disable("LC_AssignmentGizmo_NoAssignablePawns_Desc".Translate());
 
                 yield return command_Action;
             }
         }
 
-        /// <inheritdoc />
-        public override void TryAssignPawn(Pawn pawn)
+        public override AcceptanceReport CanAssignTo(Pawn pawn)
         {
-            uninstalledAssignedPawns.Remove(pawn);
-            if (!assignedPawns.Contains(pawn))
-            {
-                assignedPawns.Add(pawn);
-                pawn.GetComp<CompPawnStatus>()?.SetPawnStatusEnabled(true, (Building_DepartmentCore)parent);
-
-                SortAssignedPawns();
-            }
+            if (!parent.Spawned || parent.Faction != Faction.OfPlayer || pawn == null || pawn.Dead
+                || !pawn.IsFreeColonist || pawn.MapHeld != parent.Map || pawn.GetComp<CompPawnStatus>() == null)
+                return "LC_Department_InvalidEmployee".Translate();
+            if (!HasFreeSlot && !assignedPawns.Contains(pawn))
+                return "LC_Department_CapacityReached".Translate(MaxAssignedPawnsCount);
+            return AcceptanceReport.WasAccepted;
         }
 
-        /// <inheritdoc />
+        public override void TryAssignPawn(Pawn pawn)
+        {
+            // 先核对目标部门容量。直接转部保留员工状态与成长，不经过一次停用、重建。
+            if (!CanAssignTo(pawn).Accepted) return;
+            CompPawnStatus status = pawn.GetComp<CompPawnStatus>();
+            if (status.AssignedCore != null && status.AssignedCore != parent)
+                status.AssignedCore.CompDepartmentCore?.assignedPawns.Remove(pawn);
+            base.TryAssignPawn(pawn);
+            status.SetPawnStatusEnabled(true, (Building_DepartmentCore)parent);
+        }
+
+        public override void ForceAddPawn(Pawn pawn) => TryAssignPawn(pawn);
+
+        public override void ForceRemovePawn(Pawn pawn)
+        {
+            TryUnassignPawn(pawn);
+            uninstalledAssignedPawns.Remove(pawn);
+        }
+
         public override void TryUnassignPawn(Pawn pawn, bool sort = true, bool uninstall = false)
         {
-            if (assignedPawns.Contains(pawn))
-            {
-                assignedPawns.Remove(pawn);
-                pawn.GetComp<CompPawnStatus>()?.SetPawnStatusEnabled(false);
-
-                if (uninstall && pawn != null && !uninstalledAssignedPawns.Contains(pawn))
-                {
-                    uninstalledAssignedPawns.Add(pawn);
-                }
-                if (sort)
-                {
-                    SortAssignedPawns();
-                }
-            }
+            base.TryUnassignPawn(pawn, sort, uninstall);
+            CompPawnStatus status = pawn?.GetComp<CompPawnStatus>();
+            if (status?.AssignedCore == parent) status.SetPawnStatusEnabled(false);
         }
 
         /// <summary>执行 <c>UnassignAllPawn</c> 定义的操作。</summary>
         public void UnassignAllPawn()
         {
-            if (assignedPawns.Count > 0)
-            {
-                foreach (var pawn in assignedPawns)
-                {
-                    pawn.GetComp<CompPawnStatus>()?.SetPawnStatusEnabled(false);
-                }
+            for (int i = assignedPawns.Count - 1; i >= 0; i--)
+                TryUnassignPawn(assignedPawns[i], sort: false);
+        }
 
-                assignedPawns.Clear();
+        /// <summary>旧档可能同时保留多份名单。先恢复员工记录的归属，再用原名单补位。</summary>
+        internal static void ReconcileAfterLoad()
+        {
+            var cores = Find.Maps.SelectMany(m => m.listerBuildings.AllBuildingsColonistOfClass<Building_DepartmentCore>())
+                .OrderBy(c => c.thingIDNumber).ToList();
+            var rosters = cores.ToDictionary(c => c, c => c.CompDepartmentCore.assignedPawns.ToArray());
+            var employees = Find.Maps.SelectMany(m => m.mapPawns.FreeColonists)
+                .Where(p => p.GetComp<CompPawnStatus>()?.AssignedCore != null)
+                .Concat(rosters.Values.SelectMany(list => list))
+                .Where(p => p != null && !p.Destroyed && p.GetComp<CompPawnStatus>() != null)
+                .Distinct().OrderBy(p => p.thingIDNumber).ToList();
+            var restored = new Dictionary<Pawn, Building_DepartmentCore>();
+            void Restore(Pawn pawn, Building_DepartmentCore core)
+            {
+                if (pawn == null || pawn.Destroyed || pawn.Dead || !pawn.IsFreeColonist || restored.ContainsKey(pawn)
+                    || pawn.GetComp<CompPawnStatus>() == null || core == null || !rosters.ContainsKey(core)
+                    || !core.CompDepartmentCore.HasFreeSlot) return;
+                core.CompDepartmentCore.assignedPawns.Add(pawn);
+                restored.Add(pawn, core);
             }
+
+            foreach (var core in cores) core.CompDepartmentCore.assignedPawns.Clear();
+            foreach (Pawn pawn in employees) Restore(pawn, pawn.GetComp<CompPawnStatus>().AssignedCore);
+            foreach (var core in cores)
+            {
+                foreach (Pawn pawn in rosters[core]) Restore(pawn, core);
+                core.CompDepartmentCore.SortAssignedPawns();
+            }
+
+            int overflow = 0;
+            foreach (Pawn pawn in employees)
+            {
+                CompPawnStatus status = pawn.GetComp<CompPawnStatus>();
+                if (restored.TryGetValue(pawn, out var core))
+                {
+                    status.SetPawnStatusEnabled(true, core);
+                }
+                else
+                {
+                    status.SetPawnStatusEnabled(false);
+                    if (!pawn.Dead && pawn.IsFreeColonist) overflow++;
+                }
+            }
+            if (overflow > 0)
+                Messages.Message("LC_Department_RepairUnassigned".Translate(overflow), MessageTypeDefOf.CautionInput, false);
         }
 
         /// <summary>

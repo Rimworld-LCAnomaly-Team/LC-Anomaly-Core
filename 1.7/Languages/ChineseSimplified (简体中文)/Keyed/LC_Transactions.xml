@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LC_Bullet_SharedPool>各基地共用 {0} 发。上方数字显示本地图可用量。开火从共享库存扣除，断电保留余量。</LC_Bullet_SharedPool>
+  <LC_Department_Transfer>转入</LC_Department_Transfer>
+  <LC_Department_TransferTip>从{0}转入{1}，保留员工成长进度。</LC_Department_TransferTip>
+  <LC_Extraction_PlacementFailed>没有可放置收容匣的空地。已保留本轮候选，清理提取终端周围的空间后可再次确认，无需重复付费。</LC_Extraction_PlacementFailed>
+  <LC_Ego_PlacementFailed>没有可放置 E.G.O 的空地。请清理附近空间再试，未消耗独立 PE-Box 或提取次数。</LC_Ego_PlacementFailed>
+  <LC_Department_InvalidEmployee>无法将该员工分配给此部门。</LC_Department_InvalidEmployee>
+  <LC_Department_CapacityReached>部门人数已满，最多可分配 {0} 人。</LC_Department_CapacityReached>
+  <LC_Department_RepairUnassigned>已修复存档中的部门名单。{0} 名员工需要重新分配部门，已保留其成长进度。</LC_Department_RepairUnassigned>
+</LanguageData>

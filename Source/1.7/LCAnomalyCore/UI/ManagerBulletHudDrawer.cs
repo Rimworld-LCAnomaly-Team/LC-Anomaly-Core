@@ -129,7 +129,8 @@ namespace LCAnomalyCore.UI
                         charges,
                         maxCharges,
                         Mathf.CeilToInt(lc.GetManagerBulletRechargeSecondsRemaining(map))).ToString();
-                TooltipHandler.TipRegion(headerTipRect, headerTip);
+                if (Mouse.IsOver(headerTipRect))
+                    TooltipHandler.TipRegion(headerTipRect, headerTip + "\n" + "LC_Bullet_SharedPool".Translate(lc.SharedBulletCharges));
 
                 if (collapsed)
                 {

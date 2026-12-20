@@ -41,6 +41,7 @@ namespace LCAnomalyCore.Jobs
 
             if (!pawn.CanReserve(t, 1, -1, null, forced))
             {
+                if (forced) JobFailReason.Is("LC_GuideBusy".Translate());
                 return false;
             }
 
@@ -54,6 +55,12 @@ namespace LCAnomalyCore.Jobs
 
                 if (unit.IsRoomContainment)
                 {
+                    if (unit is Buildings.Building_AbnormalityContainmentTerminal terminal
+                        && !terminal.IsRoomValidForContainment(out string reason))
+                    {
+                        if (forced) JobFailReason.Is(reason);
+                        return false;
+                    }
                     Pawn roomPawn = unit.HeldPawn;
                     if (roomPawn == null || !roomPawn.Spawned || roomPawn.Dead || roomPawn.Downed)
                     {
@@ -63,6 +70,7 @@ namespace LCAnomalyCore.Jobs
 
                     if (!pawn.CanReserveAndReach(roomPawn, PathEndMode.Touch, Danger.Deadly, 1, -1, null, forced))
                     {
+                        if (forced) JobFailReason.Is("LC_GuideAccess".Translate());
                         return false;
                     }
                 }

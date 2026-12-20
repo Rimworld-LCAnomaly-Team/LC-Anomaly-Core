@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LC_EnableWarningOverlay>启用视觉警报</LC_EnableWarningOverlay>
+  <LC_GuideTab>设施入门</LC_GuideTab>
+  <LC_GuideSummary>设施检查  {0} / {1}    研究、图鉴、装备和应急须知跨地图共享。金色标记是建议的下一步。</LC_GuideSummary>
+  <LC_GuideResistance>显示穿戴装备经过品质修正后的各色最低承伤倍率。超过 1 表示弱点。危险等级和种族修正另计。</LC_GuideResistance>
+  <LC_GuideResearch>解锁设施</LC_GuideResearch>
+  <LC_GuideResearchHint>在研究界面完成“异想体收容”和“提取异想体”，即可建造收容终端、收容门和提取井。</LC_GuideResearchHint>
+  <LC_GuideCore>组建部门</LC_GuideCore>
+  <LC_GuideCoreCost>以控制部为例，需要 {0}、建造 {1} 级和 {2} W 供电。建好后选中核心，分配一名员工。</LC_GuideCoreCost>
+  <LC_GuideNoDoor>房间已封闭，但没有出入口。请在墙上安装门，确保员工可以进入收容室。</LC_GuideNoDoor>
+  <LC_GuideCoreHint>建造并接通部门核心，选中核心分配员工。每名员工只能属于一个部门。更换部门时请先确认新部门有空位。</LC_GuideCoreHint>
+  <LC_GuideCoreOff>部门核心尚未通电。检查电网、开关和故障，恢复供电后再分配员工。</LC_GuideCoreOff>
+  <LC_GuideRoom>准备收容室</LC_GuideRoom>
+  <LC_GuideRoomHint>用墙和门围出室内空间并盖好屋顶，每间只放一个终端。为员工留出通往终端和异想体的路径。</LC_GuideRoomHint>
+  <LC_GuideWell>接通提取井</LC_GuideWell>
+  <LC_GuideWellHint>建造提取井并连接电网。选中提取井打开提取界面，查看可用资源及冷却时间。</LC_GuideWellHint>
+  <LC_GuideDraw>首次提取</LC_GuideDraw>
+  <LC_GuideDrawHint>首次选常规或浅层可免费。首位优先提供可工作的低危异想体。首抽选中 ZAYIN 或 TETH 标准异想体后，收容即可开始首次工作。</LC_GuideDrawHint>
+  <LC_GuideCapture>收容异想体</LC_GuideCapture>
+  <LC_GuideCaptureHint>选中收容匣并下达收容命令，为它指定空闲的合格终端。若搬运停滞，请检查禁用标记、门禁和可达区域。</LC_GuideCaptureHint>
+  <LC_GuideWork>完成首次工作</LC_GuideWork>
+  <LC_GuideWorkHint>在终端选择工作类型，指派已加入部门的员工，开启对应工作优先级。检查冷却、门禁和员工能力，留意工作伤害与理智。</LC_GuideWorkHint>
+  <LC_GuideTool>当前收容的是工具。右键查看使用和归还条件。若要进行常规工作，请为另一间收容室提取标准异想体。</LC_GuideTool>
+  <LC_GuideIntel>解锁基础情报</LC_GuideIntel>
+  <LC_GuideIntelHint>打开异想体图鉴，按收容编号找到目标，用该异想体的独立 PE-Box 解锁基本信息。继续解锁管理须知和抗性。</LC_GuideIntelHint>
+  <LC_GuideGear>提取 E.G.O</LC_GuideGear>
+  <LC_GuideGearHint>选择提供装备的异想体，在终端查看武器和防具的费用、剩余限额。装备前核对员工属性要求和四色承伤倍率。</LC_GuideGearHint>
+  <LC_GuideBreach>应对突破</LC_GuideBreach>
+  <LC_GuideBreachHint>先读专属警报和图鉴。部分异想体应避免攻击。需要镇压时，疏散无防护员工，按弱点选择武器，结束后回收收容匣。</LC_GuideBreachHint>
+  <LC_GuideRead>已了解</LC_GuideRead>
+  <LC_GuideNoStaff>请先在部门核心分配这名员工。</LC_GuideNoStaff>
+  <LC_GuideAccess>无法接近或预约异想体。请检查门禁、允许区域及其他员工的任务。</LC_GuideAccess>
+  <LC_GuideBusy>收容终端已被其他人预约。</LC_GuideBusy>
+</LanguageData>

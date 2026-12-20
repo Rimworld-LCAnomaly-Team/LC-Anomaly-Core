@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LC_Bullet_SharedPool>Shared stock across colonies: {0}. The bar shows local availability. Firing spends one shared charge. Power outages preserve stored charges.</LC_Bullet_SharedPool>
+  <LC_Department_Transfer>Transfer to</LC_Department_Transfer>
+  <LC_Department_TransferTip>Transfer from {0} to {1}. Employee progress is retained.</LC_Department_TransferTip>
+  <LC_Extraction_PlacementFailed>There is no space for the containment case. Your choices are saved. Clear space near the extraction terminal and confirm again at no extra cost.</LC_Extraction_PlacementFailed>
+  <LC_Ego_PlacementFailed>There is no space for the E.G.O item. Clear space nearby and try again. Your PE-Boxes and remaining extractions are unchanged.</LC_Ego_PlacementFailed>
+  <LC_Department_InvalidEmployee>This employee cannot be assigned to this department.</LC_Department_InvalidEmployee>
+  <LC_Department_CapacityReached>This department is full. It can have up to {0} employees.</LC_Department_CapacityReached>
+  <LC_Department_RepairUnassigned>Department rosters were repaired when loading the save. {0} employees need a new assignment. Their training progress is intact.</LC_Department_RepairUnassigned>
+</LanguageData>

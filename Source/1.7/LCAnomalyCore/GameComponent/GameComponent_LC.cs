@@ -32,13 +32,11 @@ namespace LCAnomalyCore.GameComponent
                 //如果未启用警报系统，就不处理
                 if (!Setting_LCAnomalyCore_Main.Settings.If_EnableLCWarning) return;
 
+                value = Mathf.Clamp(value, 0, 100);
                 if (value == curWarningPoints) return;
-                if (value < 0) return;
-                if (value > 100) return;
-
+                int previous = curWarningPoints;
                 curWarningPoints = value;
-                //Log.Message($"警报点数：警报点数更新，当前警报点数为：{curWarningPoints}");
-
+                Util.MusicUtils.ShowEscalation(previous, value);
                 Util.MusicUtils.PlayMusic_LC(curWarningPoints);
             }
         }
@@ -46,6 +44,7 @@ namespace LCAnomalyCore.GameComponent
         private int curWarningPoints;
 
         private int waringPointsCounter;
+        internal bool BreachGuideRead;
 
         public const string CoreSuppression_Malkuth = "CoreSuppression_Malkuth";
         public const string CoreSuppression_Yesod = "CoreSuppression_Yesod";
@@ -73,6 +72,9 @@ namespace LCAnomalyCore.GameComponent
         private int managerBulletCharges;
         private int managerBulletRechargeCounter;
         private bool managerBulletsInitialized;
+
+        // 每局独立的派生数据。发现、研究解锁、购买与重置会立即使之失效。
+        internal Util.CodexCompletionSnapshot? CachedCodexCompletion;
 
         public static GameComponent_LC Instance => Current.Game?.GetComponent<GameComponent_LC>();
 
@@ -170,48 +172,34 @@ namespace LCAnomalyCore.GameComponent
             return true;
         }
 
-        /// <summary>获取指定地图当前可用的主管战术子弹充能次数。</summary>
+        internal int SharedBulletCharges => managerBulletsInitialized ? managerBulletCharges : GetColonyBulletCapacity();
+
+        /// <summary>当前地图限制可见数量，读取 HUD 不得缩减全殖民地的共享弹池。</summary>
         public int GetManagerBulletCharges(Map map)
         {
             int max = Util.ManagerBulletUtility.GetMaxBulletCharges(map);
-            if (max <= 0)
-            {
-                return 0;
-            }
-
-            if (!managerBulletsInitialized)
-            {
-                managerBulletCharges = max;
-                managerBulletsInitialized = true;
-            }
-
-            if (managerBulletCharges > max)
-            {
-                managerBulletCharges = max;
-            }
-
-            return managerBulletCharges;
+            return managerBulletsInitialized ? Mathf.Clamp(managerBulletCharges, 0, max) : max;
         }
 
         /// <summary>尝试消耗 1 发主管战术子弹。</summary>
         public bool TryConsumeManagerBullet(Map map)
         {
-            int cur = GetManagerBulletCharges(map);
-            if (cur <= 0)
-            {
-                return false;
-            }
-
-            managerBulletCharges = cur - 1;
+            if (GetManagerBulletCharges(map) <= 0) return false;
+            // 首次发射可能发生在暂停期间，不能依据当前地图的局部上限初始化。
+            if (!managerBulletsInitialized) RefillManagerBullets(map);
+            if (managerBulletCharges <= 0) return false;
+            managerBulletCharges--;
             return true;
         }
 
-        /// <summary>将主管战术子弹充能补满至当前地图上限。</summary>
+        /// <summary>共享弹池按最高在线地图容量补满，不因其他地图无战术部门而丢失存量。</summary>
         public void RefillManagerBullets(Map map)
         {
-            int max = Util.ManagerBulletUtility.GetMaxBulletCharges(map);
-            managerBulletCharges = max;
-            managerBulletsInitialized = max > 0;
+            if (map == null) return;
+            int max = GetColonyBulletCapacity();
+            if (max <= 0) return;
+            managerBulletCharges = Mathf.Max(managerBulletCharges, max);
+            managerBulletsInitialized = true;
             managerBulletRechargeCounter = 0;
         }
 
@@ -338,7 +326,7 @@ namespace LCAnomalyCore.GameComponent
             {
                 if (entry.defName == thingDef.defName || (entry.linkedThings != null && entry.linkedThings.Contains(thingDef)))
                 {
-                    discoveredAbnormalities.Add(entry.defName);
+                    if (discoveredAbnormalities.Add(entry.defName)) CachedCodexCompletion = null;
                     if (entry.ResolvedEntryKind == Defs.CodexEntryKind.Ordeal)
                     {
                         UnlockCodexIntelFree(entry, Defs.CodexIntelSection.BasicInfo);
@@ -355,6 +343,7 @@ namespace LCAnomalyCore.GameComponent
         public void SetAbnormalityDiscovered(Defs.AbnormalityCodexEntryDef entry, bool discovered)
         {
             if (entry == null) return;
+            CachedCodexCompletion = null;
             if (discovered)
             {
                 discoveredAbnormalities.Add(entry.defName);
@@ -410,6 +399,7 @@ namespace LCAnomalyCore.GameComponent
 
             discoveredAbnormalities ??= new HashSet<string>();
             unlockedCodexIntel ??= new Dictionary<string, int>();
+            CachedCodexCompletion = null;
             discoveredAbnormalities.Add(entry.defName);
 
             int filtered = (int)(sections & entry.ApplicableIntelSections);
@@ -432,12 +422,9 @@ namespace LCAnomalyCore.GameComponent
                 return false;
             }
 
-            if (!IsAbnormalityDiscovered(entry))
-            {
-                discoveredAbnormalities.Add(entry.defName);
-            }
-
-            if ((entry.ApplicableIntelSections & section) != section)
+            // 付费入口一次只购买一个已发现条目的模块，免费解锁仍允许批量更新。
+            if (!IsAbnormalityDiscovered(entry) || System.Array.IndexOf(Util.CodexIntelUtility.OrderedSections, section) < 0
+                || (entry.ApplicableIntelSections & section) != section)
             {
                 failReason = "LC_Codex_UnlockNotApplicable".Translate().ToString();
                 return false;
@@ -446,6 +433,12 @@ namespace LCAnomalyCore.GameComponent
             if (HasCodexIntel(entry, section))
             {
                 return true;
+            }
+
+            if (section == Defs.CodexIntelSection.ManagementTips && !HasCodexIntel(entry, Defs.CodexIntelSection.BasicInfo))
+            {
+                failReason = "LC_Codex_NeedBasicForNotes".Translate();
+                return false;
             }
 
             int cost = entry.IntelUnlockCost;
@@ -539,7 +532,6 @@ namespace LCAnomalyCore.GameComponent
         {
             base.StartedNewGame();
             ClearSuppressionRuntimeEffects();
-            Util.EgoSetResonanceUtility.ClearRuntimeCaches();
             Render.Weapon.EgoWeaponAnimationManager.ClearAll();
         }
 
@@ -548,8 +540,8 @@ namespace LCAnomalyCore.GameComponent
         {
             base.LoadedGame();
             ClearSuppressionRuntimeEffects();
-            Util.EgoSetResonanceUtility.ClearRuntimeCaches();
             Render.Weapon.EgoWeaponAnimationManager.ClearAll();
+            Comp.CompAssignableDepartmentCore.ReconcileAfterLoad();
         }
 
         /// <summary>
@@ -589,6 +581,8 @@ namespace LCAnomalyCore.GameComponent
         public override void ExposeData()
         {
             Scribe_Values.Look(ref curWarningPoints, "curWarningPoints", 0);
+            Scribe_Values.Look(ref BreachGuideRead, "lcBreachGuideRead", false);
+            curWarningPoints = Mathf.Clamp(curWarningPoints, 0, 100);
             Scribe_Values.Look(ref waringPointsCounter, "waringPointsCounter", 0);
             Scribe_Collections.Look(ref anomalyStatusSavedDict, "anomalyStatusSavedDict", LookMode.Def, LookMode.Deep);
             Scribe_Collections.Look(ref discoveredAbnormalities, "lcDiscoveredAbnormalities", LookMode.Value);
@@ -607,15 +601,11 @@ namespace LCAnomalyCore.GameComponent
             blessedWeaponBonusDict ??= new Dictionary<int, float>();
             autoCastEgoWeaponIds ??= new HashSet<int>();
             completedCoreSuppressions ??= new HashSet<string>();
+            if (Scribe.mode == LoadSaveMode.PostLoadInit) CachedCodexCompletion = null;
         }
 
-        private void TickManagerBulletRecharge()
+        private static int GetColonyBulletCapacity()
         {
-            if (Find.Maps == null || Find.Maps.Count == 0)
-            {
-                return;
-            }
-
             int maxAcrossColony = 0;
             for (int i = 0; i < Find.Maps.Count; i++)
             {
@@ -626,6 +616,12 @@ namespace LCAnomalyCore.GameComponent
                 }
             }
 
+            return maxAcrossColony;
+        }
+
+        private void TickManagerBulletRecharge()
+        {
+            int maxAcrossColony = GetColonyBulletCapacity();
             if (maxAcrossColony <= 0)
             {
                 return;
@@ -638,12 +634,8 @@ namespace LCAnomalyCore.GameComponent
                 return;
             }
 
-            if (managerBulletCharges >= maxAcrossColony)
-            {
-                managerBulletCharges = maxAcrossColony;
-                managerBulletRechargeCounter = 0;
-                return;
-            }
+            // 断电只暂停超过在线容量的回充。已存子弹和部分回充进度在复电后仍可使用。
+            if (managerBulletCharges >= maxAcrossColony) return;
 
             int rechargeInterval = GetEffectiveBulletRechargeIntervalTicks();
             managerBulletRechargeCounter++;

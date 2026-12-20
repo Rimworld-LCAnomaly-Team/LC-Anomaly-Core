@@ -34,12 +34,12 @@ public static class GameplayValidation
     private static readonly MethodInfo CompletePaths = typeof(PathFinder).GetMethod(
         "ForceCompleteScheduledJobs", BindingFlags.Instance | BindingFlags.NonPublic);
 
-    private static void FinishPendingPaths(Map map)
+    internal static void FinishPendingPaths(Map map)
     {
         if (map?.pathFinder != null) CompletePaths.Invoke(map.pathFinder, null);
     }
 
-    private static IntVec3 FindSafeBuildingCell(Map map)
+    internal static IntVec3 FindSafeBuildingCell(Map map)
     {
         return map.AllCells.First(c =>
             c.x >= 8 && c.z >= 8 && c.x < map.Size.x - 8 && c.z < map.Size.z - 8
@@ -48,7 +48,7 @@ public static class GameplayValidation
                 && p.GetEdifice(map) == null && p.GetFirstPawn(map) == null));
     }
 
-    private static Building_AbnormalityContainmentTerminal SpawnTestContainmentTerminal(Map map, bool restrictDoor = false)
+    internal static Building_AbnormalityContainmentTerminal SpawnTestContainmentTerminal(Map map, bool restrictDoor = false)
     {
         BuildTestContainmentRoom(map, out CellRect roomRect, out Building_LCContainmentDoor door);
         if (door != null)
@@ -66,7 +66,7 @@ public static class GameplayValidation
         return terminal;
     }
 
-    private static void CleanupTestContainmentTerminal(Building_AbnormalityContainmentTerminal terminal)
+    internal static void CleanupTestContainmentTerminal(Building_AbnormalityContainmentTerminal terminal)
     {
         if (terminal == null)
         {
@@ -2057,6 +2057,20 @@ public static class GameplayValidation
         finally { CompAbnormality.OnAnyAbnormalityStudyCompleted -= Observe; }
         if (study.IsStudySessionActive || completions != 0)
             throw new InvalidOperationException("Interrupted work left the door locked or fired a completion event.");
+        var interrupted = study.HeldAbnormality;
+        int before = interrupted.PeBoxComp.CurAmountIndiPebox;
+        int earned = study.ActiveSessionPeCount;
+        CompAbnormality.OnAnyAbnormalityStudyCompleted += Observe;
+        int settled;
+        try
+        {
+            interrupted.CompTick();
+            settled = interrupted.PeBoxComp.CurAmountIndiPebox;
+            interrupted.CompTick();
+        }
+        finally { CompAbnormality.OnAnyAbnormalityStudyCompleted -= Observe; }
+        if (settled < before + earned || interrupted.PeBoxComp.CurAmountIndiPebox != settled || completions != 0)
+            throw new InvalidOperationException("Interrupted work lost or duplicated PE, or issued a completion event.");
         int uses = tool.UseCount;
         tool.RequestStopContinuous();
         user.jobs.curDriver.DriverTick();
@@ -2266,7 +2280,7 @@ public static class GameplayValidation
         return best.IsValid ? best : FindSafePawnCell(map, map.Center);
     }
 
-    private static Pawn SpawnValidationColonist(Map map, IntVec3 near)
+    internal static Pawn SpawnValidationColonist(Map map, IntVec3 near)
     {
         Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(
             PawnKindDefOf.Colonist,

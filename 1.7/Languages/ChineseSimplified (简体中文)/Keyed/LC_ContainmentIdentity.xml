@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LC_Codex_NeedBasicForNotes>管理须知中包含真名。请先通过观察或购买解锁基础情报。已购须知无需重复付费。</LC_Codex_NeedBasicForNotes>
+  <LC_MaskedEgg>收容蛋（{0}）</LC_MaskedEgg>
+  <LC_MaskedCaptureTitle>{0} 已收容</LC_MaskedCaptureTitle>
+  <LC_MaskedCaptureText>{0} 已将 {1} 安置在收容室。观察等级达到 I 级或在图鉴中购买基础情报后即可获知其名称。</LC_MaskedCaptureText>
+  <LC_MaskedEggDescription>将这枚收容蛋送至收容室，即可研究 {0}。也可以将蛋砸碎，回收脑啡肽箱。</LC_MaskedEggDescription>
+  <LC_MaskedEntityDescription>研究 {0} 或在图鉴中解锁基础情报后即可查看档案。</LC_MaskedEntityDescription>
+  <LC_Extract_FixedAlephPaid>ALEPH 候选不变 · 重抽需 {0} Cogito 或 {1} 箱</LC_Extract_FixedAlephPaid>
+  <LC_Extract_FixedAlephFree>ALEPH 候选不变 · 本次重抽免费</LC_Extract_FixedAlephFree>
+  <LC_Extract_FixedAlephTip>当前只有一个符合条件的 ALEPH 级候选。重抽只能更换另外两个候选。</LC_Extract_FixedAlephTip>
+</LanguageData>

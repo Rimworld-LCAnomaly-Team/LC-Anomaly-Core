@@ -11,6 +11,16 @@ namespace LCAnomalyCore.Util
     /// </summary>
     public static class MusicUtils
     {
+        private static int WarningTier(int points) => points >= 80 ? 3 : points >= 50 ? 2 : points >= 10 ? 1 : 0;
+
+        // 视觉提示只在警报升级时触发，和当前曲目、音乐设置无关。
+        internal static void ShowEscalation(int previous, int current)
+        {
+            int tier = WarningTier(current);
+            if (tier > WarningTier(previous) && Setting_LCAnomalyCore_Main.Settings.If_EnableLCWarningOverlay)
+                LCCanvasSingleton.Instance.ShowWarningUI((EWarningLevel)(tier - 1));
+        }
+
         /// <summary>执行 <c>PlayMusic_LC</c> 定义的操作。</summary>
         public static void PlayMusic_LC(int points)
         {
@@ -20,18 +30,18 @@ namespace LCAnomalyCore.Util
 
             MusicManagerPlay musicManager = Find.MusicManagerPlay;
 
-            if (points >= 80)
+            int tier = WarningTier(points);
+            if (tier == 3)
             {
                 if (musicManager.CurrentSong != Defs.SongDefOf.ThirdWarning)
                 {
                     LogUtil.Warning("WaringMusic：Play tier3 music");
                     musicManager.ForcePlaySong(Defs.SongDefOf.ThirdWarning, false);
-                    LCCanvasSingleton.Instance.ShowWarningUI(EWarningLevel.Third);
                 }
                 return;
             }
 
-            if (points >= 50)
+            if (tier == 2)
             {
                 if (musicManager.CurrentSong != Defs.SongDefOf.SecondWarning)
                 {
@@ -41,13 +51,12 @@ namespace LCAnomalyCore.Util
 
                     LogUtil.Warning("WaringMusic：Play tier2 music");
                     musicManager.ForcePlaySong(Defs.SongDefOf.SecondWarning, false);
-                    LCCanvasSingleton.Instance.ShowWarningUI(EWarningLevel.Second);
                 }
 
                 return;
             }
 
-            if (points >= 10)
+            if (tier == 1)
             {
                 if (musicManager.CurrentSong != Defs.SongDefOf.FirstWarning)
                 {
@@ -57,7 +66,6 @@ namespace LCAnomalyCore.Util
 
                     LogUtil.Warning("WaringMusic：Play tier1 music");
                     musicManager.ForcePlaySong(Defs.SongDefOf.FirstWarning, false);
-                    LCCanvasSingleton.Instance.ShowWarningUI(EWarningLevel.First);
                 }
 
                 return;

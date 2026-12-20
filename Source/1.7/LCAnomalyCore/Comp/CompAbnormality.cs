@@ -278,9 +278,7 @@ namespace LCAnomalyCore.Comp
             //如果出逃提醒就弹出逃信封和计算警报点数
             if (Props.shouldNotifyWhenEscape)
             {
-                string entityLabel = parent?.LabelCap ?? parent?.def?.LabelCap ?? "Abnormality";
-                Find.LetterStack.ReceiveLetter(LetterMaker.MakeLetter("LC_AbnormalityEscapedLabel".Translate(),
-                    "LC_AbnormalityEscapedText".Translate(entityLabel), LetterDefOf.ThreatBig, parent));
+                SendEscapeLetter();
 
                 //如果未启用警报系统，就不更新警报点数
                 if (Setting_LCAnomalyCore_Main.Settings.If_EnableLCWarning)
@@ -299,7 +297,37 @@ namespace LCAnomalyCore.Comp
             OnAnyAbnormalityEscaped?.Invoke(this);
         }
 
+        /// <summary>子类可替换出逃说明，警报积分与跨实体通知仍由基类统一派发。</summary>
+        protected virtual void SendEscapeLetter()
+        {
+            string entityLabel = parent?.LabelCap ?? "???";
+            Find.LetterStack.ReceiveLetter("LC_AbnormalityEscapedLabel".Translate(),
+                "LC_AbnormalityEscapedText".Translate(entityLabel), LetterDefOf.ThreatBig, parent);
+        }
+
         private bool resolvingInterruptedStudy;
+        private Pawn interruptedStudier;
+
+        // 结算可能导致出逃、员工倒地或进入容器。Toil.Cleanup 尚未释放当前任务，
+        // 在其回调内执行这些操作会再次清理同一个任务。先解锁房门，由异想体接管结算。
+        internal void QueueInterruptedStudy(Pawn studier)
+        {
+            if (parent.Spawned && !parent.Destroyed) interruptedStudier = studier;
+        }
+
+        public override void CompTick()
+        {
+            base.CompTick();
+            ResolveInterruptedStudy();
+        }
+
+        private void ResolveInterruptedStudy()
+        {
+            if (interruptedStudier == null) return;
+            Pawn previous = interruptedStudier;
+            interruptedStudier = null;
+            Notify_Studied(previous, interrupted: true);
+        }
         internal int CurrentWorkPe => PeBoxProducedTemp;
         internal int CurrentWorkNe => NeBoxProducedTemp;
 
@@ -347,6 +375,7 @@ namespace LCAnomalyCore.Comp
         /// <summary>开始对当前收容异想体进行工作/研究时调用。</summary>
         public virtual void Notify_StudyStart(Pawn studier)
         {
+            ResolveInterruptedStudy();
             OnAnyAbnormalityStudyStarted?.Invoke(studier, this);
         }
 
@@ -459,6 +488,7 @@ namespace LCAnomalyCore.Comp
 
             Scribe_Values.Look(ref PeBoxProducedTemp, "PeBoxProducedTemp");
             Scribe_Values.Look(ref NeBoxProducedTemp, "NeBoxProducedTemp");
+            Scribe_References.Look(ref interruptedStudier, "lcInterruptedStudier");
         }
 
         #endregion 生命周期

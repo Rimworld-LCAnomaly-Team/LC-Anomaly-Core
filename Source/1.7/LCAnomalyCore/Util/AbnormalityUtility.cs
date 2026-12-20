@@ -49,6 +49,23 @@ namespace LCAnomalyCore.Util
             Components.LC?.DiscoverAbnormality(thingDef);
         }
 
+        // 图鉴只缓存静态条目，显示名每次根据本局基础情报解析。发现不等于解锁。
+        public static string MaskedName(AbnormalityCodexEntryDef entry)
+        {
+            if (entry == null || entry.ResolvedEntryKind == CodexEntryKind.Ordeal) return null;
+            var lc = GameComponent.GameComponent_LC.Instance;
+            if (lc == null || lc.HasCodexIntel(entry, CodexIntelSection.BasicInfo)) return null;
+            string code = entry.ResolvedContainmentCode;
+            return code.NullOrEmpty() || code == entry.defName ? "???" : code;
+        }
+
+        public static string GetDisplayName(ThingDef def)
+        {
+            AbnormalityCodexEntryDef entry = ResolveCodexEntry(def);
+            if (entry != null) return MaskedName(entry) ?? entry.LabelCap.ToString();
+            return def != null ? def.LabelCap.ToString() : "???";
+        }
+
         /// <summary>根据实体或异想体蛋的 Def 查找对应的管理手册条目。</summary>
         public static AbnormalityCodexEntryDef ResolveCodexEntry(ThingDef thingDef)
         {

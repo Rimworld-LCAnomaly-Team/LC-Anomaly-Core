@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LC_EnableWarningOverlay>Show warning overlay</LC_EnableWarningOverlay>
+  <LC_GuideTab>Getting started</LC_GuideTab>
+  <LC_GuideSummary>Facility checklist  {0} / {1}    Research, intel, gear and safety acknowledgement are shared. Gold marks the next step.</LC_GuideSummary>
+  <LC_GuideResistance>Lowest damage multiplier per color across worn gear, including quality. Values over 1 are weaknesses. Risk and race modifiers apply separately.</LC_GuideResistance>
+  <LC_GuideResearch>Research</LC_GuideResearch>
+  <LC_GuideResearchHint>Research Lobotomy Corporation Containment and Extract Abnormality Rituals to unlock the terminal, door and extraction well.</LC_GuideResearchHint>
+  <LC_GuideCore>Staff a department</LC_GuideCore>
+  <LC_GuideCoreCost>A Control Team core takes {0}, Construction {1} and {2} W of power. Select the finished core and assign an employee.</LC_GuideCoreCost>
+  <LC_GuideNoDoor>The room is enclosed but has no entrance. Install a door so employees can enter the containment room.</LC_GuideNoDoor>
+  <LC_GuideCoreHint>Build and power a department core. Select it to assign an employee. Each employee belongs to one department. Check for a vacancy before transferring.</LC_GuideCoreHint>
+  <LC_GuideCoreOff>No powered core found. Check supply, switches and breakdowns, then assign an employee.</LC_GuideCoreOff>
+  <LC_GuideRoom>Prepare a room</LC_GuideRoom>
+  <LC_GuideRoomHint>Enclose and roof a room with a door. Place one terminal inside. Leave a clear path to the terminal and the abnormality.</LC_GuideRoomHint>
+  <LC_GuideWell>Power the well</LC_GuideWell>
+  <LC_GuideWellHint>Build and power an extraction well. Select it to check costs and cooldowns.</LC_GuideWellHint>
+  <LC_GuideDraw>First extraction</LC_GuideDraw>
+  <LC_GuideDrawHint>The first Standard or Shallow draw is free. The first slot favors a low-risk, non-tool entity. Choose a standard ZAYIN or TETH on this draw to begin work immediately after containment.</LC_GuideDrawHint>
+  <LC_GuideCapture>Contain an entity</LC_GuideCapture>
+  <LC_GuideCaptureHint>Select the container and order capture at a valid empty terminal. If hauling stalls, check forbidden items, door access and allowed areas.</LC_GuideCaptureHint>
+  <LC_GuideWork>Complete work</LC_GuideWork>
+  <LC_GuideWorkHint>Choose a work type and assign an enlisted employee at the terminal. Enable the work priority. Check cooldown, door access, skills and sanity.</LC_GuideWorkHint>
+  <LC_GuideTool>This is a tool. Right-click for use and return conditions. For regular work, extract a standard abnormality for a separate room.</LC_GuideTool>
+  <LC_GuideIntel>Unlock basic info</LC_GuideIntel>
+  <LC_GuideIntelHint>Find the containment code in the codex. Spend that entity's personal PE-Boxes on basic information, then management tips and resistances.</LC_GuideIntelHint>
+  <LC_GuideGear>Extract E.G.O</LC_GuideGear>
+  <LC_GuideGearHint>Select a terminal holding an entity that offers gear. Check costs, extraction limits, employee requirements and damage multipliers before equipping.</LC_GuideGearHint>
+  <LC_GuideBreach>Breach response</LC_GuideBreach>
+  <LC_GuideBreachHint>Read the alert and codex first. Some entities should be left alone. If suppression is needed, evacuate unprotected staff, exploit weaknesses and recover the container.</LC_GuideBreachHint>
+  <LC_GuideRead>Got it</LC_GuideRead>
+  <LC_GuideNoStaff>Assign this colonist to a department core first.</LC_GuideNoStaff>
+  <LC_GuideAccess>Cannot reach or reserve the entity. Check doors, allowed areas and other employees' tasks.</LC_GuideAccess>
+  <LC_GuideBusy>Another pawn has reserved this terminal.</LC_GuideBusy>
+</LanguageData>

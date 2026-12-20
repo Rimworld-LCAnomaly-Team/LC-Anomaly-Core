@@ -460,34 +460,40 @@ namespace LCAnomalyCore.GameComponent
                 return false;
             }
 
-            ThingDef stuff = chosenDef.MadeFromStuff ? GenStuff.DefaultStuffFor(chosenDef) : null;
-            spawnedEgg = ThingMaker.MakeThing(chosenDef, stuff);
-            if (spawnedEgg == null)
+            // 付款后的候选可跨存档保留。再次确认时终端可能已拆除或断电。
+            Building target = anchorBuilding?.Map == map
+                && (anchorBuilding.def == Defs.ThingDefOf.LC_ExtractionWell || anchorBuilding.def == Defs.ThingDefOf.CogitoBucket)
+                && IsTerminalOperational(anchorBuilding) ? anchorBuilding : FindOperationalTerminal();
+            if (target == null)
             {
-                failReason = "LC_Extract_EmptyPool".Translate().ToString();
+                failReason = (FindAnyBuiltTerminal() != null ? "LC_Extract_NeedPower" : "LC_Extract_NeedTerminal").Translate();
                 return false;
             }
 
-            Building target = (anchorBuilding != null && anchorBuilding.Spawned && anchorBuilding.Map == map)
-                ? anchorBuilding
-                : (FindOperationalTerminal() ?? FindAnyBuiltTerminal());
-
-            IntVec3 spawnPos = target != null ? target.Position : map.Center;
-            if (!GenPlace.TryPlaceThing(spawnedEgg, spawnPos, map, ThingPlaceMode.Near, out Thing placedThing))
+            ThingDef stuff = chosenDef.MadeFromStuff ? GenStuff.DefaultStuffFor(chosenDef) : null;
+            Thing egg = ThingMaker.MakeThing(chosenDef, stuff);
+            bool TryDeliver(IntVec3 center, out Thing placed)
             {
-                IntVec3 fallbackCell = DropCellFinder.TradeDropSpot(map);
-                GenPlace.TryPlaceThing(spawnedEgg, fallbackCell, map, ThingPlaceMode.Near, out placedThing);
+                placed = null;
+                return center.InBounds(map) && GenPlace.TryPlaceThing(egg, center, map, ThingPlaceMode.Near,
+                    out placed, extraValidator: cell => cell.Standable(map) && cell.GetEdifice(map) == null)
+                    && placed?.Spawned == true;
             }
 
-            spawnedEgg = placedThing ?? spawnedEgg;
-            if (spawnedEgg != null && spawnedEgg.Spawned)
+            if (egg == null || (!TryDeliver(target.Position, out Thing delivered)
+                && (egg.Destroyed || !TryDeliver(DropCellFinder.TradeDropSpot(map), out delivered))))
             {
-                FleckMaker.ThrowLightningGlow(spawnedEgg.DrawPos, map, 1.4f);
-                FleckMaker.ThrowMetaIcon(spawnedEgg.Position, map, RimWorld.FleckDefOf.PsycastAreaEffect);
-                Defs.SoundDefOf.LC_Sound_Extraction_Manifest?.PlayOneShot(new TargetInfo(spawnedEgg.Position, map));
+                failReason = "LC_Extraction_PlacementFailed".Translate();
+                return false;
             }
 
+            spawnedEgg = delivered;
             LCExtractionTier completedTier = activeTier;
+            // 便利只附在这次交付的新手蛋上，返卵、工具与高风险选择沿用自身规则。
+            if (IsFreeForTier(activeTier) && delivered.TryGetComp<Comp.LC_CompEgg>() is { } starterEgg
+                && AbnormalityUtility.ResolveCodexEntry(chosenDef) is { ResolvedEntryKind: CodexEntryKind.Abnormality } starter
+                && starter.category?.defName is "ZAYIN" or "TETH")
+                starterEgg.ImmediateFirstWork = true;
             totalExtractions++;
             lastConfirmTick = Find.TickManager?.TicksGame ?? 0;
             hasPendingDraw = false;
@@ -497,15 +503,12 @@ namespace LCAnomalyCore.GameComponent
 
             OnAnyAbnormalityExtracted?.Invoke(map, completedTier, chosenDef, spawnedEgg);
 
-            string entityLabel = chosenDef.label ?? chosenDef.defName;
-            AbnormalityCodexEntryDef codex = AbnormalityUtility.ResolveCodexEntry(chosenDef);
-            if (codex != null)
-            {
-                entityLabel = codex.LabelCap.ToString();
-            }
+            FleckMaker.ThrowLightningGlow(spawnedEgg.DrawPos, map, 1.4f);
+            FleckMaker.ThrowMetaIcon(spawnedEgg.Position, map, RimWorld.FleckDefOf.PsycastAreaEffect);
+            Defs.SoundDefOf.LC_Sound_Extraction_Manifest?.PlayOneShot(new TargetInfo(spawnedEgg.Position, map));
 
             Messages.Message(
-                "LC_Extract_SuccessMsg".Translate(entityLabel),
+                "LC_Extract_SuccessMsg".Translate(AbnormalityUtility.GetDisplayName(chosenDef)),
                 new LookTargets(spawnedEgg),
                 MessageTypeDefOf.PositiveEvent,
                 true);
@@ -543,7 +546,10 @@ namespace LCAnomalyCore.GameComponent
                     pendingCandidates = new List<ThingDef>();
                 }
 
+                ThingDef selected = selectedIndex >= 0 && selectedIndex < pendingCandidates.Count
+                    ? pendingCandidates[selectedIndex] : null;
                 pendingCandidates.RemoveAll(d => d == null);
+                selectedIndex = selected == null ? -1 : pendingCandidates.IndexOf(selected);
                 if (pendingCandidates.Count == 0)
                 {
                     hasPendingDraw = false;
@@ -639,7 +645,11 @@ namespace LCAnomalyCore.GameComponent
             for (int slot = 0; slot < 3; slot++)
             {
                 string preferredLevel = slotPools[slot];
-                ThingDef picked = PickSingleCandidate(preferredLevel, tier, contained, pickedCodex, excludeDefs, result);
+                // 首次免费提取保留一个可以开展常规工作的低风险选择，不越过剧情资格过滤。
+                ThingDef picked = slot == 0 && IsFreeForTier(tier)
+                    ? PickFirstWorkCandidate(contained, excludeDefs)
+                    : null;
+                picked ??= PickSingleCandidate(preferredLevel, tier, contained, pickedCodex, excludeDefs, result);
                 if (picked == null)
                 {
                     // 兜底：从所有常规等级尝试
@@ -705,6 +715,24 @@ namespace LCAnomalyCore.GameComponent
                         Rand.Chance(0.55f) ? "HE" : "ZAYIN"
                     };
             }
+        }
+
+        private static ThingDef PickFirstWorkCandidate(HashSet<AbnormalityCodexEntryDef> contained, HashSet<ThingDef> excluded)
+        {
+            foreach (string level in new[] { "ZAYIN", "TETH" })
+            {
+                var pool = ExtractUtil.Get_AnomlayLvl2DefList_Ritual(level);
+                if (pool == null) continue;
+                var eligible = new List<ThingDef>();
+                foreach (ThingDef def in pool)
+                {
+                    var entry = AbnormalityUtility.ResolveCodexEntry(def);
+                    if (entry?.ResolvedEntryKind == CodexEntryKind.Abnormality && !contained.Contains(entry)
+                        && excluded?.Contains(def) != true) eligible.Add(def);
+                }
+                if (eligible.Count > 0) return eligible.RandomElement();
+            }
+            return null;
         }
 
         private ThingDef PickSingleCandidate(

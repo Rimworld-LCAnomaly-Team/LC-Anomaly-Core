@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LC_Codex_NeedBasicForNotes>These notes contain the true name. Unlock basic information through observation or purchase first. Previously purchased notes remain yours.</LC_Codex_NeedBasicForNotes>
+  <LC_MaskedEgg>Containment egg ({0})</LC_MaskedEgg>
+  <LC_MaskedCaptureTitle>{0} contained</LC_MaskedCaptureTitle>
+  <LC_MaskedCaptureText>{0} has secured {1} in a containment room. Reach observation level I or buy basic information in the codex to reveal its name.</LC_MaskedCaptureText>
+  <LC_MaskedEggDescription>Take this containment egg to a containment room to study {0}. Smashing the egg instead yields Enkephalin Boxes.</LC_MaskedEggDescription>
+  <LC_MaskedEntityDescription>Study {0} or unlock basic information in the codex to identify it.</LC_MaskedEntityDescription>
+  <LC_Extract_FixedAlephPaid>Same ALEPH • Reroll costs {0} Cogito or {1} boxes</LC_Extract_FixedAlephPaid>
+  <LC_Extract_FixedAlephFree>Same ALEPH • Free reroll</LC_Extract_FixedAlephFree>
+  <LC_Extract_FixedAlephTip>Only one ALEPH is eligible. Rerolling can change the other two candidates.</LC_Extract_FixedAlephTip>
+</LanguageData>

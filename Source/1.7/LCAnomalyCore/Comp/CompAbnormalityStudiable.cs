@@ -121,7 +121,9 @@ namespace LCAnomalyCore.Comp
         }
 
         /// <summary>执行 <c>CurrentlyStudiable</c> 定义的操作。</summary>
-        public bool CurrentlyStudiable()
+        public bool CurrentlyStudiable() => CurrentlyStudiable(false);
+
+        internal bool CurrentlyStudiable(bool continuingMeltdownWork)
         {
             if (parent.TryGetComp<CompAbnormalityTool>() != null)
             {
@@ -148,7 +150,7 @@ namespace LCAnomalyCore.Comp
             }
 
             bool inMeltdown = (parent as Pawn)?.TryGetComp<CompAbnormalityHoldingPlatformTarget>()?.BoundTerminal?.IsInMeltdown == true;
-            if (!inMeltdown && Props.frequencyTicks > 0 && TicksTilNextStudy > 0)
+            if (!continuingMeltdownWork && !inMeltdown && Props.frequencyTicks > 0 && TicksTilNextStudy > 0)
             {
                 return false;
             }

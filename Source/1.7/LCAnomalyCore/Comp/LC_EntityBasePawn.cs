@@ -40,17 +40,17 @@ namespace LCAnomalyCore.Comp
         {
             get
             {
-                var lc = GameComponent.GameComponent_LC.Instance;
-                if (lc == null || def == null) return null;
-                var entry = codexEntry ??= AbnormalityUtility.ResolveCodexEntry(def);
-                if (entry == null || lc.HasCodexIntel(entry, Defs.CodexIntelSection.BasicInfo)) return null;
-                string code = entry.ResolvedContainmentCode;
-                return code.NullOrEmpty() || code == entry.defName ? "???" : code;
+                return AbnormalityUtility.MaskedName(codexEntry ??= AbnormalityUtility.ResolveCodexEntry(def));
             }
         }
 
         public override string LabelNoCount => MaskedLabel ?? base.LabelNoCount;
         public override string LabelShort => MaskedLabel ?? base.LabelShort;
+        public override string LabelNoParenthesis => MaskedLabel ?? base.LabelNoParenthesis;
+        public override string DescriptionFlavor => MaskedLabel is string code
+            ? "LC_MaskedEntityDescription".Translate(code).ToString() : base.DescriptionFlavor;
+        public override System.Collections.Generic.IEnumerable<DefHyperlink> DescriptionHyperlinks =>
+            MaskedLabel == null ? base.DescriptionHyperlinks : System.Array.Empty<DefHyperlink>();
 
         /// <summary>
         /// LC的实体Comp

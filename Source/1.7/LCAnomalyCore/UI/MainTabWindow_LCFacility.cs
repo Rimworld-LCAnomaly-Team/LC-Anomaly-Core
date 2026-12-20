@@ -37,7 +37,8 @@ namespace LCAnomalyCore.UI
         private enum FacilityTab
         {
             Rooms,
-            Employees
+            Employees,
+            Guide
         }
 
         private enum RoomFilter
@@ -61,6 +62,7 @@ namespace LCAnomalyCore.UI
         private EmployeeFilter employeeFilter = EmployeeFilter.All;
         private Vector2 roomsScrollPos;
         private Vector2 employeesScrollPos;
+        private readonly FacilityGuide guide = new FacilityGuide();
 
         public override Vector2 InitialSize => new Vector2(1060f, 690f);
 
@@ -126,6 +128,10 @@ namespace LCAnomalyCore.UI
                 {
                     DrawRoomsTab(contentRect, map);
                 }
+                else if (activeTab == FacilityTab.Guide)
+                {
+                    guide.Draw(contentRect, map);
+                }
                 else
                 {
                     DrawEmployeesTab(contentRect, map);
@@ -141,11 +147,12 @@ namespace LCAnomalyCore.UI
 
         private void DrawLobCorpTabStrip(Rect rect)
         {
-            FacilityTab[] tabs = { FacilityTab.Rooms, FacilityTab.Employees };
+            FacilityTab[] tabs = { FacilityTab.Rooms, FacilityTab.Employees, FacilityTab.Guide };
             string[] labels =
             {
                 "LC_FacilityTab_Rooms".Translate().ToString(),
-                "LC_FacilityTab_Employees".Translate().ToString()
+                "LC_FacilityTab_Employees".Translate().ToString(),
+                "LC_GuideTab".Translate().ToString()
             };
 
             float x = rect.x;
@@ -678,7 +685,9 @@ namespace LCAnomalyCore.UI
             GUI.color = new Color(0.92f, 0.92f, 0.95f);
             Widgets.LabelEllipses(new Rect(rect.x + 668f, rect.y + 4f, 210f, 18f), $"{weaponName} / {suitName}");
             GUI.color = new Color(0.75f, 0.80f, 0.86f);
-            Widgets.Label(new Rect(rect.x + 668f, rect.y + 22f, 210f, 18f), $"R:{r:0.0}  W:{w:0.0}  B:{b:0.0}  P:{p:0.0}");
+            Rect resistances = new Rect(rect.x + 668f, rect.y + 22f, 210f, 18f);
+            Widgets.LabelFit(resistances, $"R:{r:0.0#}  W:{w:0.0#}  B:{b:0.0#}  P:{p:0.0#}");
+            TooltipHandler.TipRegion(resistances, "LC_GuideResistance".Translate());
 
             // 6. 操作按钮
             GUI.color = Color.white;
@@ -704,39 +713,27 @@ namespace LCAnomalyCore.UI
 
         private static void OpenDepartmentAssignmentFor(Pawn pawn, CompPawnStatus status, Map map)
         {
-            if (status?.AssignedCore?.CompDepartmentCore != null && !status.AssignedCore.Destroyed)
+            var choices = new List<FloatMenuOption>();
+            foreach (var core in map.listerBuildings.AllBuildingsColonistOfClass<Building_DepartmentCore>())
             {
-                Find.WindowStack.Add(new Dialog_LC_DepartmentCoreAssign(status.AssignedCore.CompDepartmentCore));
-                return;
-            }
-
-            List<Building_DepartmentCore> cores = map.listerBuildings
-                .AllBuildingsColonistOfClass<Building_DepartmentCore>()
-                .Where(c => c != null && c.Spawned && !c.Destroyed && c.CompDepartmentCore != null)
-                .ToList();
-
-            if (cores.Count == 0)
-            {
-                Messages.Message("LC_FacilityTab_NoDepartmentCore".Translate(), MessageTypeDefOf.RejectInput, false);
-                return;
-            }
-
-            if (cores.Count == 1)
-            {
-                Find.WindowStack.Add(new Dialog_LC_DepartmentCoreAssign(cores[0].CompDepartmentCore));
-                return;
-            }
-
-            List<FloatMenuOption> opts = new List<FloatMenuOption>(cores.Count);
-            foreach (Building_DepartmentCore core in cores)
-            {
-                Building_DepartmentCore captured = core;
-                opts.Add(new FloatMenuOption(captured.LabelCap, () =>
+                var roster = core.CompDepartmentCore;
+                if (!core.Spawned || roster == null) continue;
+                string label = $"{core.LabelCap} ({roster.AssignedPawnsForReading.Count}/{roster.MaxAssignedPawnsCount})";
+                if (status?.AssignedCore == core)
                 {
-                    Find.WindowStack.Add(new Dialog_LC_DepartmentCoreAssign(captured.CompDepartmentCore));
-                }));
+                    choices.Add(new FloatMenuOption("LC_AssignableEntity_EntityUnassign".Translate() + " · " + label,
+                        () => roster.TryUnassignPawn(pawn)));
+                    continue;
+                }
+                var report = roster.CanAssignTo(pawn);
+                string verb = (status?.AssignedCore != null ? "LC_Department_Transfer" : "LC_AssignableEntity_EntityAssign").Translate();
+                choices.Add(new FloatMenuOption(verb + " · " + label + (report.Accepted ? "" : " — " + report.Reason),
+                    report.Accepted ? () => roster.TryAssignPawn(pawn) : null));
             }
-            Find.WindowStack.Add(new Verse.FloatMenu(opts));
+            if (choices.Count == 0)
+                Messages.Message("LC_FacilityTab_NoDepartmentCore".Translate(), MessageTypeDefOf.RejectInput, false);
+            else
+                Find.WindowStack.Add(new Verse.FloatMenu(choices));
         }
 
         private static void GetBestFourColorResistances(Pawn pawn, out string suitLabel, out float r, out float w, out float b, out float p)
@@ -747,6 +744,8 @@ namespace LCAnomalyCore.UI
             p = 1f;
             suitLabel = "-";
             float bestAuthoredWeight = float.MaxValue;
+            bool hasProfile = false;
+            bool hasAuthoredSuit = false;
 
             if (pawn?.apparel?.WornApparel == null)
             {
@@ -765,14 +764,16 @@ namespace LCAnomalyCore.UI
                 float eb = Mathf.Max(0f, FourColorOverrides.ApplyApparelQuality(prof.black, apparel, prof.isAuthoredEgo));
                 float ep = Mathf.Max(0f, FourColorOverrides.ApplyApparelQuality(prof.pale, apparel, prof.isAuthoredEgo));
 
-                r = Mathf.Min(r, er);
-                w = Mathf.Min(w, ew);
-                b = Mathf.Min(b, eb);
-                p = Mathf.Min(p, ep);
+                r = hasProfile ? Mathf.Min(r, er) : er;
+                w = hasProfile ? Mathf.Min(w, ew) : ew;
+                b = hasProfile ? Mathf.Min(b, eb) : eb;
+                p = hasProfile ? Mathf.Min(p, ep) : ep;
+                hasProfile = true;
 
                 float sum = er + ew + eb + ep;
-                if (prof.isAuthoredEgo || (suitLabel == "-" && sum < 3.99f) || sum < bestAuthoredWeight)
+                if ((prof.isAuthoredEgo && !hasAuthoredSuit) || (prof.isAuthoredEgo == hasAuthoredSuit && sum < bestAuthoredWeight))
                 {
+                    hasAuthoredSuit = prof.isAuthoredEgo;
                     bestAuthoredWeight = sum;
                     suitLabel = apparel.LabelCap;
                 }

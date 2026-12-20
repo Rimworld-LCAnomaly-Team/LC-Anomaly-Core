@@ -12,6 +12,23 @@ namespace LCAnomalyCore.Comp
         /// <summary>获取 <c>Props</c>。</summary>
         public new LC_CompProperties_InteractableEgg Props => (LC_CompProperties_InteractableEgg)props;
 
+        private Defs.AbnormalityCodexEntryDef codexEntry;
+        internal bool ImmediateFirstWork;
+
+        public override void PostExposeData()
+        {
+            base.PostExposeData();
+            Scribe_Values.Look(ref ImmediateFirstWork, "lcImmediateFirstWork", false);
+        }
+        internal string MaskedCode =>
+            Util.AbnormalityUtility.MaskedName(codexEntry ??= Util.AbnormalityUtility.ResolveCodexEntry(parent.def));
+
+        // 使用组件而不更改 thingClass，旧存档里的收容蛋也随基础情报即时更新。
+        public override string TransformLabel(string label)
+        {
+            return MaskedCode is string code ? "LC_MaskedEgg".Translate(code).ToString() : label;
+        }
+
         /// <summary>
         /// 交互时触发
         /// </summary>

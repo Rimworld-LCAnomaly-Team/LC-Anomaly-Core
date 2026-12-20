@@ -23,6 +23,8 @@ namespace LCAnomalyCore.GameComponent
 
         private int meltdownLevel;
         private int worksSinceLastWave;
+        private bool hasCompletedWork;
+        internal bool HasCompletedWork => hasCompletedWork;
         private int lastShiftDay = -1;
 
         public MapComponent_LCQliphothMeltdown(Map map) : base(map)
@@ -98,16 +100,13 @@ namespace LCAnomalyCore.GameComponent
         /// <summary>收容工作完成结算后记录一次设施负荷，达到阈值即触发新一波逆卡巴拉熔毁。</summary>
         public void Notify_ContainmentWorkCompleted(Building_AbnormalityContainmentTerminal completedTerminal)
         {
-            if (Setting_LCAnomalyCore_Main.Settings?.If_EnableQliphothMeltdown != true)
+            if (map == null || completedTerminal?.Map != map || completedTerminal.IsHoldingTool)
             {
                 return;
             }
 
-            if (map == null || completedTerminal == null || !completedTerminal.Spawned)
-            {
-                return;
-            }
-
+            hasCompletedWork = true;
+            if (Setting_LCAnomalyCore_Main.Settings?.If_EnableQliphothMeltdown != true) return;
             SyncDailyShiftIfNeeded();
 
             worksSinceLastWave++;
@@ -345,6 +344,9 @@ namespace LCAnomalyCore.GameComponent
             base.ExposeData();
             Scribe_Values.Look(ref meltdownLevel, "lcMeltdownLevel", 0);
             Scribe_Values.Look(ref worksSinceLastWave, "lcWorksSinceLastWave", 0);
+            Scribe_Values.Look(ref hasCompletedWork, "lcHasCompletedWork", false);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && (worksSinceLastWave > 0 || meltdownLevel > 0))
+                hasCompletedWork = true;
             Scribe_Values.Look(ref lastShiftDay, "lcMeltdownLastShiftDay", -1);
         }
 

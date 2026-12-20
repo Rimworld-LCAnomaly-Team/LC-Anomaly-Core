@@ -54,6 +54,7 @@ namespace LCAnomalyCore.UI
         private bool isRerolling;
         private float rerollStartTime = -1f;
         private bool rerollApplied;
+        private bool? singleAlephCandidate;
 
         private bool isConfirming;
         private float confirmStartTime = -1f;
@@ -271,6 +272,7 @@ namespace LCAnomalyCore.UI
             {
                 badgeX -= 146f;
                 DrawStatusChip(new Rect(badgeX, badgeY, 138f, 28f), "LC_Extract_FreeCharterChip".Translate(), new Color(0.45f, 0.94f, 0.45f));
+                TooltipHandler.TipRegion(new Rect(badgeX, badgeY, 138f, 28f), "LC_GuideDrawHint".Translate());
             }
             else if (mgr.CooldownTicksRemaining > 0)
             {
@@ -648,6 +650,7 @@ namespace LCAnomalyCore.UI
                     {
                         transientError = err;
                         isRerolling = false;
+                        Messages.Message(err, MessageTypeDefOf.RejectInput, false);
                     }
                 }
 
@@ -670,6 +673,7 @@ namespace LCAnomalyCore.UI
                     else
                     {
                         transientError = confirmErr;
+                        Messages.Message(confirmErr, MessageTypeDefOf.RejectInput, false);
                     }
                 }
             }
@@ -773,7 +777,7 @@ namespace LCAnomalyCore.UI
                 GUI.DrawTexture(btnRect, TexReExtractBtn, ScaleMode.ScaleToFit);
             }
 
-            bool freeReroll = mgr.IsFreeRerollAvailable;
+            bool freeReroll = mgr.IsFreeRerollAvailable || DebugSettings.godMode;
             Rect textRect = new Rect(btnRect.x + 114f, btnRect.y + 18f, 160f, 36f);
             Text.Font = GameFont.Medium;
             Text.Anchor = TextAnchor.MiddleCenter;
@@ -790,6 +794,23 @@ namespace LCAnomalyCore.UI
                 : (freeReroll
                     ? "LC_Extract_RerollFreeTip".Translate().ToString()
                     : "LC_Extract_RerollBtn".Translate(MapComponent_LCExtraction.RerollCogitoCost, MapComponent_LCExtraction.RerollEnkephalinCost).ToString());
+            // 只在暂停的本次提取窗口查询一次有效池。深渊保底名额可能无法替换。
+            if (mgr.ActiveTier == LCExtractionTier.Abyss
+                && (singleAlephCandidate ??= ExtractUtil.Get_AnomlayLvl2DefList_Ritual("ALEPH").Count == 1))
+            {
+                string hint = freeReroll
+                    ? "LC_Extract_FixedAlephFree".Translate().ToString()
+                    : "LC_Extract_FixedAlephPaid".Translate(MapComponent_LCExtraction.RerollCogitoCost, MapComponent_LCExtraction.RerollEnkephalinCost).ToString();
+                Rect note = new Rect(inRect.center.x - 208f, btnRect.yMax, 416f, 24f);
+                Widgets.DrawBoxSolid(note, CrimsonCard);
+                Text.Font = GameFont.Small;
+                GUI.color = GoldAccent;
+                Widgets.LabelFit(note.ContractedBy(2f), hint);
+                GUI.color = Color.white;
+                Text.Font = GameFont.Medium;
+                tip = (canReroll ? "" : rerollFail + "\n") + hint + "\n" + "LC_Extract_FixedAlephTip".Translate();
+                TooltipHandler.TipRegion(note, tip);
+            }
             TooltipHandler.TipRegion(btnRect, tip);
 
             if (!isRerolling && !isConfirming && Widgets.ButtonInvisible(btnRect))
@@ -981,7 +1002,7 @@ namespace LCAnomalyCore.UI
             out Rect confirmBtnRect)
         {
             AbnormalityCodexEntryDef codex = candidateDef != null ? AbnormalityUtility.ResolveCodexEntry(candidateDef) : null;
-            bool discovered = codex != null && codex.Discovered;
+            bool showName = codex != null && codex.Discovered && AbnormalityUtility.MaskedName(codex) == null;
             string quote = ResolveSelectionQuote(codex, candidateDef);
 
             // 严格固定在正中下方（居中于窗口下方，对齐中间槽位）
@@ -1010,8 +1031,8 @@ namespace LCAnomalyCore.UI
             GUI.color = new Color(QuoteCrimsonText.r, QuoteCrimsonText.g, QuoteCrimsonText.b, focusAlpha);
             Widgets.Label(quoteTextRect, quote);
 
-            // 若已在图鉴发现，在黑条右下角用极简小字附注名称与等级
-            if (discovered)
+            // 仅解锁基础情报后才在候选卡显示名称与等级。
+            if (showName)
             {
                 string risk = codex.category?.defName ?? "UNKNOWN";
                 Color riskCol = GetRiskColor(risk);

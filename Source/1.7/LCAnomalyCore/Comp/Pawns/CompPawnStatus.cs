@@ -73,6 +73,10 @@ namespace LCAnomalyCore.Comp.Pawns
 
         private bool enabled;
 
+        // 共鸣随员工保存。换装备、转部和离开地图都不重置命中进度或冷却。
+        private int magicBulletHits;
+        private int resonanceLastCalmTick = -1;
+
         /// <summary>
         /// 综合等级
         /// </summary>
@@ -122,6 +126,12 @@ namespace LCAnomalyCore.Comp.Pawns
             StatusInit();
         }
 
+        public override void Notify_Killed(Map prevMap, DamageInfo? dinfo = null)
+        {
+            base.Notify_Killed(prevMap, dinfo);
+            AssignedCore?.CompDepartmentCore?.TryUnassignPawn((Pawn)parent);
+        }
+
         /// <summary>
         /// 保存
         /// </summary>
@@ -129,6 +139,8 @@ namespace LCAnomalyCore.Comp.Pawns
         {
             Scribe_Values.Look(ref enabled, "triggered");
             Scribe_Values.Look(ref Inited, "inited");
+            Scribe_Values.Look(ref magicBulletHits, "lcMagicBulletHits", 0);
+            Scribe_Values.Look(ref resonanceLastCalmTick, "lcResonanceLastCalmTick", -1);
             Scribe_References.Look(ref AssignedCore, "assignedCore");
             Scribe_Deep.Look(ref status_Fortitude, "pawnStatus_Fortitude");
             Scribe_Deep.Look(ref status_Prudence, "pawnStatus_Prudence");
@@ -212,6 +224,23 @@ namespace LCAnomalyCore.Comp.Pawns
         #endregion 生命周期
 
         #region 外部方法
+
+        /// <summary>仅计入魔弹三件套的有效命中，第七次触发冲击波。</summary>
+        internal bool RegisterMagicBulletHit()
+        {
+            if (++magicBulletHits < 7) return false;
+            magicBulletHits = 0;
+            return true;
+        }
+
+        /// <summary>普通套装共用一次恢复理智的冷却，旧档及新员工可立即触发。</summary>
+        internal bool TryStartResonanceCalmCooldown(int now)
+        {
+            if (resonanceLastCalmTick >= 0 && now >= resonanceLastCalmTick && now - resonanceLastCalmTick < 60)
+                return false;
+            resonanceLastCalmTick = now;
+            return true;
+        }
 
         /// <summary>
         /// 初始化

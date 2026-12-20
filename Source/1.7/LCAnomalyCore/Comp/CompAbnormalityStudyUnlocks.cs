@@ -80,7 +80,7 @@ namespace LCAnomalyCore.Comp
                 if (component != null)
                 {
                     component.TryGetAnomalyStatusSaved(parent.def, out AnomalyStatusSaved saved);
-                    saved.StudyProgress = i + 1;
+                    saved.StudyProgress = System.Math.Max(saved.StudyProgress, i + 1);
                     component.AnomalyStatusSavedDict[parent.def] = saved;
                     SyncCodexIntelWithStudy(component);
                 }
@@ -125,7 +125,7 @@ namespace LCAnomalyCore.Comp
                 if (component != null)
                 {
                     component.TryGetAnomalyStatusSaved(parent.def, out AnomalyStatusSaved saved);
-                    saved.StudyProgress = i + 1;
+                    saved.StudyProgress = System.Math.Max(saved.StudyProgress, i + 1);
                     component.AnomalyStatusSavedDict[parent.def] = saved;
                     SyncCodexIntelWithStudy(component);
                 }

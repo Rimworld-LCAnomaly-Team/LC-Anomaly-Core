@@ -12,7 +12,22 @@ public class ValidationComponent : GameComponent
 {
     private bool ran;
     private int frames;
+    private LiveStressSample liveSample;
+    private LCAnomalyCore.UI.MainTabWindow_LCFacility guide;
+
+    public override void GameComponentOnGUI()
+    {
+        if (guide != null && Find.CurrentMap != null && Current.ProgramState == ProgramState.Playing)
+            guide.DoWindowContents(new UnityEngine.Rect(0f, 0f, 1060f, 690f));
+    }
     public ValidationComponent(Game game) { }
+
+    public override void LoadedGame()
+    {
+        base.LoadedGame();
+        if (Startup.Enabled && Environment.GetEnvironmentVariable("LC17_TEST_SUITE") == "Release")
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+    }
 
     // 只在隔离测试存档中记录原版 Thing ID，生产代码无需维护额外的对象标记。
     private Dictionary<string, int> fixtures = new();
@@ -36,17 +51,73 @@ public class ValidationComponent : GameComponent
 
     public override void GameComponentUpdate()
     {
+        if (liveSample != null)
+        {
+            if (liveSample.Done()) liveSample = null;
+            return;
+        }
         if (!Startup.Enabled || ran || Current.ProgramState != ProgramState.Playing || Find.CurrentMap == null)
             return;
         frames++;
+        if (frames == 5 && Environment.GetEnvironmentVariable("LC17_TEST_SUITE") == "Release")
+        {
+            guide = new LCAnomalyCore.UI.MainTabWindow_LCFacility();
+            var tab = guide.GetType().GetField("activeTab", BindingFlags.Instance | BindingFlags.NonPublic);
+            tab.SetValue(guide, Enum.Parse(tab.FieldType, "Guide"));
+        }
         if (Environment.GetEnvironmentVariable("LC17_TEST_MODE") != "load" && frames == 5)
         {
             LCAnomalyCore.Singleton.LCCanvasSingleton.Instance.ShowWarningUI(MusicUtils.EWarningLevel.First);
         }
         if (frames < 30) return;
         ran = true;
+        guide = null;
         try
         {
+            string suite = Environment.GetEnvironmentVariable("LC17_TEST_SUITE");
+            if (suite is "Release" or "Stress" or "Starter")
+            {
+                Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                bool loading = Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "load";
+                if (suite == "Starter")
+                    StarterValidation.Run(Find.CurrentMap, loading);
+                else if (suite == "Stress")
+                    FacilityStressValidation.Run(Find.CurrentMap, loading);
+                else
+                {
+                    if (!loading)
+                    {
+                        TransactionValidation.Run(Find.CurrentMap);
+                        AbnormalityReleaseValidation.Run(Find.CurrentMap);
+                    }
+                    if (loading) ReleaseCheckpoint.Verify(Find.CurrentMap);
+                    FacilityReleaseValidation.Run(Find.CurrentMap, loading);
+                    if (!loading)
+                    {
+                        TransactionValidation.CheckColonySwitch(Find.CurrentMap);
+                        ReleaseCheckpoint.Prepare(Find.CurrentMap);
+                    }
+                }
+                if (!loading) GameDataSaveLoader.SaveGame("LC17_Validation");
+                string liveVariable = loading ? "LC17_STRESS_BREACH_LIVE_TICKS" : "LC17_STRESS_LIVE_TICKS";
+                if (suite == "Stress" &&
+                    int.TryParse(Environment.GetEnvironmentVariable(liveVariable), out int liveTicks) && liveTicks > 0)
+                {
+                    liveSample = new LiveStressSample(Find.CurrentMap, liveTicks, loading);
+                    return;
+                }
+                Log.Message(loading ? "[LC17 Validation] SAVE LOAD PASS; " + suite : "[LC17 Validation] MAP PASS; " + suite);
+                return;
+            }
+            if (suite is "Races" or "Ancot" or "Miho" or "Monolyn")
+            {
+                Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                bool loading = Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "load";
+                RaceApparelValidation.Run(Find.CurrentMap);
+                if (!loading) GameDataSaveLoader.SaveGame("LC17_Validation");
+                Log.Message(loading ? "[LC17 Validation] SAVE LOAD PASS; HAR" : "[LC17 Validation] MAP PASS; HAR");
+                return;
+            }
             if (Environment.GetEnvironmentVariable("LC17_TEST_MODE") != "load")
             {
                 var overlay = LCAnomalyCore.Singleton.LCCanvasSingleton.Instance;

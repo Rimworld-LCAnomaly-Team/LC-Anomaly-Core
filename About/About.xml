@@ -6,7 +6,7 @@
     <li>1.7</li>
   </supportedVersions>
   <description>Standalone framework for Lobotomy Corporation abnormalities, containment, work and E.G.O. extraction. Anomaly DLC is not required.</description>
-  <url>https://github.com/DarthCY-K/LC-Anomaly-Core</url>
+  <url>https://github.com/Rimworld-LCAnomaly-Team/LC-Anomaly-Core</url>
   <packageId>DarthCY.LC.AnomalyCore</packageId>
   <modDependencies>
     <li>

@@ -20,7 +20,9 @@ namespace LCAnomalyCore.Singleton
 
         public int ScreenDrawCount { get; private set; }
         public int WindowDrawCount { get; private set; }
-        public bool IsActive => ticksRemaining > 0 && Current.ProgramState == ProgramState.Playing && Current.Game != null;
+        public bool IsActive => ticksRemaining > 0 && Current.ProgramState == ProgramState.Playing && Current.Game != null
+            && (message != null || (Settings.Setting_LCAnomalyCore_Main.Settings.If_EnableLCWarning
+                && Settings.Setting_LCAnomalyCore_Main.Settings.If_EnableLCWarningOverlay));
 
         public void ShowWarningUI(EWarningLevel warningLevel)
         {

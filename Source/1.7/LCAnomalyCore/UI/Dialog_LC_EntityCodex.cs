@@ -1160,6 +1160,10 @@ namespace LCAnomalyCore.UI
             }
 
             DrawSectionHeader(width, ref y, "LC_Codex_StudyNotes".Translate());
+            // 研究原文含真名。旧档已经购买的须知保留，解锁基础情报后可直接查看。
+            if (!devShowAll && lc?.HasCodexIntel(selectedEntry, CodexIntelSection.BasicInfo) != true)
+                return DrawLockedModuleCard(width, y, CodexIntelSection.ManagementTips,
+                    "LC_Codex_NeedBasicForNotes".Translate(), allowPeBoxUnlock: false, lc: lc);
             if (!unlocked)
             {
                 string hint = kind == CodexEntryKind.Tool

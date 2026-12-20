@@ -61,6 +61,7 @@
     <Compile Include="Comp\LC_EntityBasePawn.cs" />
     <Compile Include="Patch\Patch_AbnormalityKindLabel.cs" />
     <Compile Include="Patch\Patch_AbnormalityPluralLabel.cs" />
+    <Compile Include="Patch\Patch_AbnormalityEggIdentity.cs" />
     <Compile Include="Comp\LC_ToolEntityPawn.cs" />
     <Compile Include="Comp\Pawns\CompPawnStatus.cs" />
     <Compile Include="Comp\Pawns\EPawnStatus.cs" />
@@ -245,6 +246,7 @@
     <Compile Include="UI\Dialog_LC_ExtractAbnormality.cs" />
     <Compile Include="UI\EscapedAbnormalityOverlayDrawer.cs" />
     <Compile Include="UI\MainTabWindow_LCFacility.cs" />
+    <Compile Include="UI\FacilityGuide.cs" />
     <Compile Include="UI\ManagerBulletHudDrawer.cs" />
     <Compile Include="UI\FloatMenu\FloatMenuOptionProvider_CaptureAbnormality.cs" />
     <Compile Include="UI\ITab_PawnStatus.cs" />

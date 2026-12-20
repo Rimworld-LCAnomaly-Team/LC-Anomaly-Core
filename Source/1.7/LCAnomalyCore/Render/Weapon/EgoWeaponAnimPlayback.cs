@@ -11,6 +11,8 @@ namespace LCAnomalyCore.Render.Weapon
     public sealed class EgoWeaponAnimPlayback
     {
         public int PawnId;
+        internal Pawn Owner;
+        internal ThingWithComps Weapon;
         public string WeaponDefName;
         public string ClipId;
         public int StartTick;

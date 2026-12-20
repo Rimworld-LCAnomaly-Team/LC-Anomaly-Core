@@ -5,7 +5,7 @@
 
   <LC_Extract_WindowTitle>异想体提取协议</LC_Extract_WindowTitle>
   <LC_Extract_SubtitlePrep>选择向意识之井投射的共鸣深度，并抽取三份候选异想体收容匣。</LC_Extract_SubtitlePrep>
-  <LC_Extract_SubtitleDrawing>根据分类编号与档案低语做出抉择。未录入图鉴的目标不会预先揭示真身。</LC_Extract_SubtitleDrawing>
+  <LC_Extract_SubtitleDrawing>根据分类编号与档案低语做出抉择。解锁图鉴基础情报后才会显示真名。</LC_Extract_SubtitleDrawing>
 
   <LC_Extract_NoMap>未找到可用于提取的殖民地地图。</LC_Extract_NoMap>
   <LC_Extract_CogitoStock>Cogito：{0}</LC_Extract_CogitoStock>
@@ -21,7 +21,7 @@
   <LC_Extract_NoPending>当前没有挂起的提取抽卡会话。</LC_Extract_NoPending>
   <LC_Extract_RerollUsed>本轮提取已消耗唯一的重抽机会。</LC_Extract_RerollUsed>
   <LC_Extract_SelectCardFirst>请先点击选择三枚候选收容匣之一。</LC_Extract_SelectCardFirst>
-  <LC_Extract_SuccessMsg>异想体提取完成：【{0}】的收容匣已在提取终端旁具现化。</LC_Extract_SuccessMsg>
+  <LC_Extract_SuccessMsg>【{0}】的收容匣已送达。点击消息可查看落点。</LC_Extract_SuccessMsg>
 
   <LC_Extract_InspectPending>状态：3 份候选异想体匣正在等待主管抉择。</LC_Extract_InspectPending>
   <LC_Extract_InspectCooldown>状态：提取冷却中（剩余 {0}）。</LC_Extract_InspectCooldown>
@@ -35,9 +35,9 @@
   <LC_Extract_TierCost>{0} Cogito / {1} 脑啡肽箱</LC_Extract_TierCost>
 
   <LC_Extract_Tier_Standard_Label>常规共鸣（Standard）</LC_Extract_Tier_Standard_Label>
-  <LC_Extract_Tier_Standard_Desc>公司标准均衡协议，从 ZAYIN、TETH、HE 级池中混合抽取。可享用新殖民地首抽免费。</LC_Extract_Tier_Standard_Desc>
+  <LC_Extract_Tier_Standard_Desc>从 ZAYIN、TETH、HE 混合抽取。首抽免费，选中 ZAYIN 或 TETH 的非工具异想体可立即开展首次工作。</LC_Extract_Tier_Standard_Desc>
   <LC_Extract_Tier_Shallow_Label>浅层共鸣（Shallow）</LC_Extract_Tier_Shallow_Label>
-  <LC_Extract_Tier_Shallow_Desc>稳健的前期扩建协议，集中于 ZAYIN 与 TETH 级异想体。可享用新殖民地首抽免费。</LC_Extract_Tier_Shallow_Desc>
+  <LC_Extract_Tier_Shallow_Desc>以 ZAYIN、TETH 为主。首抽免费，选中这两级的非工具异想体可立即开展首次工作。</LC_Extract_Tier_Shallow_Desc>
   <LC_Extract_Tier_Mid_Label>中层共鸣（Mid）</LC_Extract_Tier_Mid_Label>
   <LC_Extract_Tier_Mid_Desc>提升井水投射强度，定向抽取 TETH 与 HE 级异想体以拓展中阶 E.G.O 装备。</LC_Extract_Tier_Mid_Desc>
   <LC_Extract_Tier_Deep_Label>深层共鸣（Deep）</LC_Extract_Tier_Deep_Label>

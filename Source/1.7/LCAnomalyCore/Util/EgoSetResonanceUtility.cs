@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Damage;
 using LCAnomalyCore.Hediffs;
 using LCAnomalyCore.Patch;
@@ -20,9 +21,6 @@ namespace LCAnomalyCore.Util
         private const string SuitSuffix = "Suit";
         private const string AccessoryPrefix = "Accessory_";
 
-        private static readonly Dictionary<int, int> DerFreischutzShotCounters = new Dictionary<int, int>();
-        private static readonly Dictionary<int, int> LastCalmTickByPawn = new Dictionary<int, int>();
-
         private sealed class SetAccumulator
         {
             public bool HasWeapon;
@@ -31,12 +29,9 @@ namespace LCAnomalyCore.Util
             public LCRiskLevel HighestRisk = LCRiskLevel.ZAYIN;
         }
 
-        /// <summary>清空跨存档的静态战斗触发计数缓存。</summary>
-        public static void ClearRuntimeCaches()
-        {
-            DerFreischutzShotCounters.Clear();
-            LastCalmTickByPawn.Clear();
-        }
+        /// <summary>保留旧扩展的调用入口。共鸣数据已随员工存档，换局时无需清理。</summary>
+        [Obsolete("共鸣状态已由 CompPawnStatus 保存，无需清理。")]
+        public static void ClearRuntimeCaches() { }
 
         /// <summary>从装备定义名提取所属异想体套装键与部位标记。</summary>
         public static bool TryExtractSetKey(ThingDef def, out string setKey, out bool isWeapon, out bool isSuit, out bool isGift)
@@ -312,16 +307,11 @@ namespace LCAnomalyCore.Util
             Vector3 hitPos,
             float adjustedAmount)
         {
-            int key = attacker.thingIDNumber;
-            DerFreischutzShotCounters.TryGetValue(key, out int count);
-            count++;
-            if (count < 7)
+            if (attacker.GetComp<CompPawnStatus>()?.RegisterMagicBulletHit() != true)
             {
-                DerFreischutzShotCounters[key] = count;
                 return;
             }
 
-            DerFreischutzShotCounters[key] = 0;
             FleckMaker.ThrowLightningGlow(hitPos, hitMap, 1.8f);
             FleckMaker.ThrowDustPuffThick(hitPos, hitMap, 1.4f, new Color(0.28f, 0.42f, 0.96f));
 
@@ -407,12 +397,11 @@ namespace LCAnomalyCore.Util
             }
 
             int now = Find.TickManager?.TicksGame ?? 0;
-            if (LastCalmTickByPawn.TryGetValue(pawn.thingIDNumber, out int lastTick) && now - lastTick < 60)
+            if (pawn.GetComp<CompPawnStatus>()?.TryStartResonanceCalmCooldown(now) != true)
             {
                 return;
             }
 
-            LastCalmTickByPawn[pawn.thingIDNumber] = now;
             Hediff mental = pawn.health.hediffSet.GetFirstHediffOfDef(Defs.HediffDefOf.LC_MentalDamage);
             if (mental != null && mental.Severity > 0f)
             {

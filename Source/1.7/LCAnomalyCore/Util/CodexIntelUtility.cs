@@ -113,8 +113,9 @@ namespace LCAnomalyCore.Util
         /// <summary>计算当前档案库全条目可见进度与 25%/50%/75%/100% 里程碑档位。</summary>
         public static CodexCompletionSnapshot GetCompletionSnapshot()
         {
-            var snap = new CodexCompletionSnapshot();
             GameComponent_LC lc = GameComponent_LC.Instance;
+            if (lc?.CachedCodexCompletion is CodexCompletionSnapshot cached) return cached;
+            var snap = new CodexCompletionSnapshot();
             List<AbnormalityCodexEntryDef> all = DefDatabase<AbnormalityCodexEntryDef>.AllDefsListForReading;
             if (all == null || all.Count == 0)
             {
@@ -174,6 +175,7 @@ namespace LCAnomalyCore.Util
                 snap.milestoneTier = 1;
             }
 
+            if (lc != null) lc.CachedCodexCompletion = snap;
             return snap;
         }
 

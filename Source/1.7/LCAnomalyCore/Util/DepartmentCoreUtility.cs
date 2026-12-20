@@ -2,6 +2,7 @@ using LCAnomalyCore.Buildings;
 using LCAnomalyCore.Comp.Pawns;
 using RimWorld;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using Verse;
 
@@ -12,6 +13,20 @@ namespace LCAnomalyCore.Util
     /// </summary>
     public static class DepartmentCoreUtility
     {
+        // 仅索引已生成的部门核心，电源和归属仍在查询时判定，暂停中断电也能即时生效。
+        private static readonly ConditionalWeakTable<Map, List<Building_DepartmentCore>> coresByMap = new();
+
+        internal static void RegisterCore(Building_DepartmentCore core)
+        {
+            List<Building_DepartmentCore> cores = coresByMap.GetOrCreateValue(core.Map);
+            if (!cores.Contains(core)) cores.Add(core);
+        }
+
+        internal static void UnregisterCore(Map map, Building_DepartmentCore core)
+        {
+            if (map != null && coresByMap.TryGetValue(map, out var cores)) cores.Remove(core);
+        }
+
         /// <summary>
         /// 获取指定员工当前已分配且生效的部门类型。
         /// </summary>
@@ -38,14 +53,14 @@ namespace LCAnomalyCore.Util
         /// </summary>
         public static bool HasActiveDepartmentCore(Map map, EDepartmentType departmentType)
         {
-            if (map?.listerBuildings == null || departmentType == EDepartmentType.Null)
+            if (map == null || departmentType == EDepartmentType.Null || !coresByMap.TryGetValue(map, out var cores))
             {
                 return false;
             }
 
-            foreach (Building_DepartmentCore core in map.listerBuildings.AllBuildingsColonistOfClass<Building_DepartmentCore>())
+            foreach (Building_DepartmentCore core in cores)
             {
-                if (core == null || core.Destroyed || !core.Spawned)
+                if (core.Destroyed || !core.Spawned || core.Map != map || core.Faction != Faction.OfPlayer)
                 {
                     continue;
                 }

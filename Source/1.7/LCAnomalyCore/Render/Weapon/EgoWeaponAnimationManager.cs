@@ -60,6 +60,8 @@ namespace LCAnomalyCore.Render.Weapon
             EgoWeaponAnimPlayback playback = new EgoWeaponAnimPlayback
             {
                 PawnId = pawn.thingIDNumber,
+                Owner = pawn,
+                Weapon = weapon,
                 WeaponDefName = weapon.def.defName,
                 ClipId = clipId,
                 StartTick = ticksGame,
@@ -189,7 +191,7 @@ namespace LCAnomalyCore.Render.Weapon
                     continue;
                 }
 
-                Pawn pawn = FindSpawnedPawnById(pawnId);
+                Pawn pawn = playback.Owner;
                 if (pawn == null || pawn.Dead || pawn.Destroyed || !pawn.Spawned)
                 {
                     playback.Cancelled = true;
@@ -198,7 +200,7 @@ namespace LCAnomalyCore.Render.Weapon
                 }
 
                 ThingWithComps primary = pawn.equipment?.Primary;
-                if (primary == null || primary.def == null || !string.Equals(primary.def.defName, playback.WeaponDefName, StringComparison.Ordinal))
+                if (primary == null || primary != playback.Weapon || primary.Destroyed)
                 {
                     playback.Cancelled = true;
                     activeByPawnId.TryRemove(pawnId, out _);
@@ -244,33 +246,5 @@ namespace LCAnomalyCore.Render.Weapon
             return norm > 180f && norm < 360f;
         }
 
-        private static Pawn FindSpawnedPawnById(int pawnId)
-        {
-            if (Find.Maps == null)
-            {
-                return null;
-            }
-
-            for (int m = 0; m < Find.Maps.Count; m++)
-            {
-                Map map = Find.Maps[m];
-                var pawns = map?.mapPawns?.AllPawnsSpawned;
-                if (pawns == null)
-                {
-                    continue;
-                }
-
-                for (int i = 0; i < pawns.Count; i++)
-                {
-                    Pawn p = pawns[i];
-                    if (p != null && p.thingIDNumber == pawnId)
-                    {
-                        return p;
-                    }
-                }
-            }
-
-            return null;
-        }
     }
 }

@@ -10,7 +10,7 @@ namespace LCAnomalyCore.Defs
     /// <summary>表示 <c>AbnormalityCodexEntryDef</c> 类型。</summary>
     public class AbnormalityCodexEntryDef : Def
     {
-        private static readonly Regex ContainmentCodeRegex = new Regex(@"\b[OTFAD0]-\d{2}-\d{2}\b", RegexOptions.Compiled);
+        private static readonly Regex ContainmentCodeRegex = new Regex(@"(?<![A-Za-z0-9])[OTFAD0]-\d{2}-\d{2,3}(?!\d)", RegexOptions.Compiled);
 
         /// <summary>
         /// 别名列表（不同观察等级的不同名字 / 收容编号）
@@ -197,17 +197,9 @@ namespace LCAnomalyCore.Defs
                     for (int i = 0; i < aliasLabels.Count; i++)
                     {
                         string alias = aliasLabels[i];
-                        if (!alias.NullOrEmpty() && ContainmentCodeRegex.IsMatch(alias))
+                        if (!alias.NullOrEmpty() && ContainmentCodeRegex.Match(alias) is { Success: true } match)
                         {
-                            return alias.Trim();
-                        }
-                    }
-
-                    for (int i = 0; i < aliasLabels.Count; i++)
-                    {
-                        if (!aliasLabels[i].NullOrEmpty())
-                        {
-                            return aliasLabels[i].Trim();
+                            return match.Value;
                         }
                     }
                 }
@@ -221,7 +213,7 @@ namespace LCAnomalyCore.Defs
                     }
                 }
 
-                return defName;
+                return "???";
             }
         }
 

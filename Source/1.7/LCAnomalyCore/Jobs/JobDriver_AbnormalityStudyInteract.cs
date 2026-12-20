@@ -27,6 +27,7 @@ namespace LCAnomalyCore.Jobs
 
         private int studyInteractions;
         private bool studyStarted;
+        private bool respondingToMeltdown;
         private int durationTicks;
         private int intervalTicks;
 
@@ -69,7 +70,7 @@ namespace LCAnomalyCore.Jobs
             }
 
             this.FailOnDespawnedNullOrForbidden(TargetIndex.A);
-            this.FailOn(() => (StudyComp == null || !StudyComp.CurrentlyStudiable()) ? true : false);
+            this.FailOn(() => StudyComp?.CurrentlyStudiable(respondingToMeltdown) != true);
             if (isRoomContainment)
             {
                 this.FailOn(() => !(ThingToStudy is Pawn rp) || rp != job.targetC.Thing || !rp.Spawned || rp.Dead || rp.Downed || rp.TryGetComp<CompAbnormalityHoldingPlatformTarget>()?.CurrentlyContainedInRoom != true);
@@ -136,6 +137,8 @@ namespace LCAnomalyCore.Jobs
                 if (!studyStarted && ThingToStudy?.TryGetComp<CompPeBoxProduce>() != null)
                 {
                     studyStarted = true;
+                    // 开工会解除房间警报。仅本次已获准的作业可继续越过上轮冷却。
+                    respondingToMeltdown = Unit is Buildings.Building_AbnormalityContainmentTerminal { IsInMeltdown: true };
                     Unit?.Notify_StudyStart(pawn);
                 }
             });
@@ -161,8 +164,9 @@ namespace LCAnomalyCore.Jobs
                 // Delay 到期在 preTick 之前切换，剩余 tick 比临时累加值更可靠。
                 if (studyStarted && ticksLeftThisToil > 0)
                 {
+                    studyStarted = false;
                     Thing original = isRoomContainment ? job.targetC.Thing : ThingToStudy;
-                    original?.TryGetComp<CompAbnormality>()?.Notify_Studied(pawn, interrupted: true);
+                    original?.TryGetComp<CompAbnormality>()?.QueueInterruptedStudy(pawn);
                 }
             });
 
@@ -286,6 +290,7 @@ namespace LCAnomalyCore.Jobs
             base.ExposeData();
             Scribe_Values.Look(ref studyInteractions, "studyInteractions", 0);
             Scribe_Values.Look(ref studyStarted, "lcStudyStarted");
+            Scribe_Values.Look(ref respondingToMeltdown, "lcRespondingToMeltdown");
             Scribe_Values.Look(ref durationTicks, "lcStudyElapsed");
             Scribe_Values.Look(ref intervalTicks, "lcStudyInterval");
             if (Scribe.mode == LoadSaveMode.PostLoadInit && CurToilIndex == 1 && intervalTicks > 0)

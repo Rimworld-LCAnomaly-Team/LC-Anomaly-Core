@@ -96,6 +96,12 @@ namespace LCAnomalyCore.Jobs
 
                 if (captured && letterLabel != null)
                 {
+                    if (Util.AbnormalityUtility.MaskedName(Util.AbnormalityUtility.ResolveCodexEntry(thing.def)) is string code)
+                    {
+                        Find.LetterStack.ReceiveLetter("LC_MaskedCaptureTitle".Translate(code),
+                            "LC_MaskedCaptureText".Translate(taker.LabelShortCap, code), LetterDefOf.NeutralEvent, platform.parent);
+                        return;
+                    }
                     Find.LetterStack.ReceiveLetter(letterLabel, letterText.Formatted(taker.Named("PAWN")), LetterDefOf.NeutralEvent, platform.parent);
                 }
             });

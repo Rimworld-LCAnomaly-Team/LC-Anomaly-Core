@@ -9,202 +9,86 @@ using Verse.Sound;
 
 namespace LCAnomalyCore.UI
 {
-    /// <summary>
-    /// 自动研究分配对话框
-    /// </summary>
+    /// <summary>部门名单与分配。所有写入均由部门组件再次校验。</summary>
     public class Dialog_LC_DepartmentCoreAssign : Window
     {
-        private CompAssignableDepartmentCore assignable;
-
+        private readonly CompAssignableDepartmentCore assignable;
         private Vector2 scrollPosition;
+        private readonly List<Pawn> roster = new();
 
-        private static readonly List<Pawn> tmpPawnSorted = new List<Pawn>(12);
+        public override Vector2 InitialSize => new Vector2(680f, 510f);
 
-        /// <summary>
-        /// 窗体的尺寸
-        /// </summary>
-        public override Vector2 InitialSize => new Vector2(650f, 500f);
-
-        /// <summary>初始化 <c>Dialog_LC_DepartmentCoreAssign</c> 类的新实例。</summary>
         public Dialog_LC_DepartmentCoreAssign(CompAssignableDepartmentCore assignable)
         {
             this.assignable = assignable;
-            doCloseButton = true;
-            doCloseX = true;
-            closeOnClickedOutside = true;
-            absorbInputAroundWindow = true;
+            doCloseButton = doCloseX = closeOnClickedOutside = absorbInputAroundWindow = true;
         }
 
-        /// <inheritdoc />
         public override void DoWindowContents(Rect inRect)
         {
+            if (!assignable.parent.Spawned) { Close(); return; }
             Text.Font = GameFont.Small;
-
-            Rect outRect = new Rect(inRect);
-            outRect.yMin += 20f;
-            outRect.yMax -= 40f;
-
-            float num = 0f;
-            num += (float)assignable.AssignedPawnsForReading.Count * 35f;
-            num += (float)assignable.AssigningCandidates.Count() * 35f;
-            num += 7f;
-
-            Rect viewRect = new Rect(0f, 0f, outRect.width, num);
-
-            Widgets.AdjustRectsForScrollView(inRect, ref outRect, ref viewRect);
-            Widgets.BeginScrollView(outRect, ref scrollPosition, viewRect);
-
-            SortTmpList(assignable.AssignedPawnsForReading);
-
-            float y = 0f;
-            for (int i = 0; i < tmpPawnSorted.Count; i++)
+            var assigned = assignable.AssignedPawnsForReading;
+            int current = assigned.Count;
+            using (new TextBlock(TextAnchor.MiddleLeft))
             {
-                Pawn pawn = tmpPawnSorted[i];
-                DrawAssignedRow(pawn, ref y, viewRect, i);
+                Widgets.LabelFit(new Rect(0, 0, inRect.width - 35f, 30f),
+                    $"{assignable.parent.LabelCap}    {current} / {assignable.MaxAssignedPawnsCount}");
             }
 
-            if (assignable.AssignedPawnsForReading.Count > 0)
+            // 一帧只画一份名单，避免点击解除时同一名员工又出现在待分配行。
+            roster.Clear();
+            roster.AddRange(assigned);
+            roster.SortBy(p => p.LabelShort);
+            roster.AddRange(assignable.AssigningCandidates.Where(p => !assigned.Contains(p)).OrderBy(p => p.LabelShort));
+            var outer = inRect;
+            outer.yMin += 40f;
+            outer.yMax -= 48f;
+            const float rowHeight = 40f;
+            var view = new Rect(0f, 0f, outer.width - 18f, roster.Count * rowHeight + 8f);
+            Widgets.BeginScrollView(outer, ref scrollPosition, view);
+            try
             {
-                Rect rect = new Rect(0f, y, viewRect.width, 7f);
-                y += 7f;
-                using (new TextBlock(Widgets.SeparatorLineColor))
+                for (int i = 0; i < roster.Count; i++)
                 {
-                    Widgets.DrawLineHorizontal(rect.x, rect.y + rect.height / 2f, rect.width);
+                    float y = i * rowHeight;
+                    if (current > 0 && i >= current) y += 8f;
+                    if (current > 0 && i == current) Widgets.DrawLineHorizontal(0f, y - 4f, view.width);
+                    if (y + rowHeight < scrollPosition.y || y > scrollPosition.y + outer.height) continue;
+                    DrawRow(new Rect(0f, y, view.width, rowHeight), roster[i], i < current, i % 2 == 1);
                 }
             }
-
-            SortTmpList(assignable.AssigningCandidates);
-            for (int j = 0; j < tmpPawnSorted.Count; j++)
-            {
-                Pawn pawn2 = tmpPawnSorted[j];
-                DrawUnassignedRow(pawn2, ref y, viewRect, j);
-            }
-
-            tmpPawnSorted.Clear();
-            Widgets.EndScrollView();
+            finally { Widgets.EndScrollView(); }
         }
 
-        private void SortTmpList(IEnumerable<Pawn> collection)
+        private void DrawRow(Rect rect, Pawn pawn, bool assigned, bool stripe)
         {
-            tmpPawnSorted.Clear();
-            tmpPawnSorted.AddRange(collection);
-            tmpPawnSorted.SortBy((Pawn x) => x.LabelShort);
-        }
+            if (stripe) Widgets.DrawLightHighlight(rect);
+            var status = pawn.GetComp<CompPawnStatus>();
+            bool transfer = !assigned && status?.AssignedCore != null;
+            var approval = assignable.CanAssignTo(pawn);
+            bool allowed = assigned || approval.Accepted;
+            string action = assigned ? "LC_AssignableEntity_EntityUnassign" :
+                transfer ? "LC_Department_Transfer" : "LC_AssignableEntity_EntityAssign";
 
-        private void DrawAssignedRow(Pawn pawn, ref float y, Rect viewRect, int i)
-        {
-            Rect rect = new Rect(0f, y, viewRect.width, 35f);
-            y += 35f;
-            if (i % 2 == 1)
+            Widgets.ThingIcon(new Rect(0f, rect.y + 3f, 34f, 34f), pawn);
+            var button = new Rect(rect.xMax - 132f, rect.y + 4f, 128f, rect.height - 8f);
+            using (new TextBlock(TextAnchor.MiddleLeft))
             {
-                Widgets.DrawLightHighlight(rect);
+                Widgets.LabelEllipses(new Rect(43f, rect.y, 170f, rect.height), pawn.LabelCap);
+                string info = assigned ? "LC_FacilityTab_GradePrefix".Translate(status.SingleLevel.ToString()).ToString()
+                    : transfer ? status.AssignedCore.LabelCap.ToString() : "LC_FacilityTab_UnassignedBadge".Translate().ToString();
+                var detail = new Rect(218f, rect.y, button.x - 224f, rect.height);
+                Widgets.LabelEllipses(detail, info);
+                if (!allowed) TooltipHandler.TipRegion(rect, approval.Reason);
+                else if (transfer) TooltipHandler.TipRegion(rect, "LC_Department_TransferTip".Translate(info, assignable.parent.LabelCap));
             }
-
-            Rect rect2 = rect;
-            rect2.width = rect.height;
-            Widgets.ThingIcon(rect2, pawn);
-
-            Rect rect3 = rect;
-            rect3.xMin = rect.xMax - 165f - 10f;
-            rect3 = rect3.ContractedBy(2f);
-            if (Widgets.ButtonText(rect3, "LC_AssignableEntity_EntityUnassign".Translate()))
+            if (Widgets.ButtonText(button, action.Translate(), active: allowed) && allowed)
             {
-                assignable.TryUnassignPawn(pawn);
+                if (assigned) assignable.TryUnassignPawn(pawn);
+                else assignable.TryAssignPawn(pawn);
                 SoundDefOf.Click.PlayOneShotOnCamera();
             }
-
-            Rect rect4 = rect;
-            rect4.xMin = rect2.xMax + 10f;
-            rect4.xMax = rect3.xMin - 10f;
-            using (new TextBlock(TextAnchor.MiddleLeft))
-            {
-                Widgets.LabelEllipses(rect4, pawn.LabelCap);
-            }
-
-            Rect rect5 = rect;
-            rect5.xMin = rect3.xMin - 180f;
-            rect5.xMax = rect3.xMin - 10f;
-            DrawAssignableWorkRow(pawn, rect5);
-            DrawToolTipRow(pawn, rect4);
-        }
-
-        private void DrawUnassignedRow(Pawn pawn, ref float y, Rect viewRect, int i)
-        {
-            if (assignable.AssignedPawnsForReading.Contains(pawn))
-            {
-                return;
-            }
-
-            AcceptanceReport acceptanceReport = assignable.CanAssignTo(pawn);
-            bool accepted = acceptanceReport.Accepted;
-            Rect rect = new Rect(0f, y, viewRect.width, 35f);
-            y += 35f;
-            if (i % 2 == 1)
-            {
-                Widgets.DrawLightHighlight(rect);
-            }
-
-            if (!accepted)
-            {
-                GUI.color = Color.gray;
-            }
-
-            Rect rect2 = rect;
-            rect2.width = rect.height;
-            Widgets.ThingIcon(rect2, pawn);
-
-            Rect rect3 = rect;
-            rect3.xMin = rect.xMax - 165f - 10f;
-            rect3 = rect3.ContractedBy(2f);
-            if (accepted && Widgets.ButtonText(rect3, "LC_AssignableEntity_EntityAssign".Translate()))
-            {
-                assignable.TryAssignPawn(pawn);
-                SoundDefOf.Click.PlayOneShotOnCamera();
-            }
-
-            Rect rect5 = rect;
-            rect5.xMin = rect2.xMax + 10f;
-            rect5.xMax = rect3.xMin - 10f;
-            string label = pawn.LabelCap + (accepted ? "" : (" (" + acceptanceReport.Reason.StripTags() + ")"));
-            using (new TextBlock(TextAnchor.MiddleLeft))
-            {
-                Widgets.LabelEllipses(rect5, label);
-            }
-
-            Rect rect6 = rect;
-            rect6.xMin = rect3.xMin - 180f;
-            rect6.xMax = rect3.xMin - 10f;
-            DrawAssignableWorkRow(pawn, rect6);
-            DrawToolTipRow(pawn, rect5);
-        }
-
-        private void DrawAssignableWorkRow(Pawn pawn, Rect rect)
-        {
-            using (new TextBlock(TextAnchor.MiddleLeft))
-            {
-                string text = "";
-                CompPawnStatus status = pawn.GetComp<CompPawnStatus>();
-                if (status != null)
-                {
-                    text = status.ToString();
-                }
-            }
-        }
-
-        private void DrawToolTipRow(Pawn pawn, Rect rect)
-        {
-            //SkillDef intellectual = SkillDefOf.Intellectual;
-
-            //string labelCap = pawn.LabelCap;
-            //labelCap += "\n" + intellectual.LabelCap + ": ";
-
-            //bool disabled = pawn.skills.GetSkill(intellectual).TotallyDisabled;
-            //labelCap += disabled
-            //    ? "LC_AssignableEntity_SkillDisabled".Translate() + SkillDefOf.Intellectual.label.Translate()
-            //    : pawn.skills.GetSkill(intellectual).GetLevel();
-
-            //if (Mouse.IsOver(rect))
-            //    TooltipHandler.TipRegion(rect, labelCap);
         }
     }
 }

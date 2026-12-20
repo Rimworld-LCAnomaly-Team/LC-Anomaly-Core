@@ -236,7 +236,7 @@ namespace LCAnomalyCore.Comp
             LC_CompEgg egg = parent.GetComp<LC_CompEgg>();
             if (egg != null)
             {
-                if (egg.Props.resetStudyCooldown && pawn3.TryGetComp<CompAbnormalityStudiable>(out var study))
+                if (egg.Props.resetStudyCooldown && !egg.ImmediateFirstWork && pawn3.TryGetComp<CompAbnormalityStudiable>(out var study))
                 {
                     study.lastStudiedTick = Find.TickManager.TicksGame;
                 }
