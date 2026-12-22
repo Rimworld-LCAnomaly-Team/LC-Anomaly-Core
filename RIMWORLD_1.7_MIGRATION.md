@@ -59,6 +59,12 @@
 
 构建需要 .NET 10 SDK、同级目录中的上述系列模组和 Harmony 1.7。非 Steam 默认安装可显式传入 `-RimWorldRoot`、`-HarmonyAssembliesDir`。
 
+### 可选的 Elite Bionics Framework 兼容测试
+
+Core 使用 `DamageUtils.GetPartMaxHealth` 查询身体部位的生命上限。启用 EBF 时通过 `EBF.VanillaExtender.GetMaxHealthForBodyPart` 读取具体部位的强化值，未启用时调用原版方法。蓝伤的百分比取自躯干等核心部位的有效上限。异想体统一血池的计算保持独立。
+
+安装 EBF 后可运行 `./Tools/1.7/RuntimeSmokeTest.ps1 -Suite Release -WithEBF -DlcProfile WithoutAnomaly -Language English`。测试会为临时员工的躯干增加 20 HP，核对蓝伤换算和薄暮造成的躯干创伤，移除临时强化后再存读档。省略 `-WithEBF` 可验证原版分支。
+
 运行测试使用 `.runtime-test-1.7/<配置>-<语言>` 中的独立配置与存档，同时加载上述 12 个模组、Harmony、HAR 和 Vanilla Backgrounds Expanded。`BaseGame` 不启用任何官方 DLC，`WithoutAnomaly` 仅禁用 Anomaly，`All` 启用所有已安装官方 DLC。默认测试配置为 `WithoutAnomaly`。
 
 脚本写入完整 knownExpansions 列表以防游戏自动启用已安装 DLC，且运行时断言实际 AnomalyActive 状态。测试脚本临时注入验证程序集，并在结束或失败后删除；不更改玩家的正常模组列表和存档。测试世界使用固定种子和玩家、必要隐藏派系，隔离 1.7 测试版非玩家首领生成的不稳定因素。玩法检查使用独立生成、智力技能可用的成年基础人类员工，并固定工作随机种子；不依赖随机开局员工的背景或技能禁用状态。

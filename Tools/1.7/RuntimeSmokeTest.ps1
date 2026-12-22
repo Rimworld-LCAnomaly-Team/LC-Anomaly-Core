@@ -5,7 +5,8 @@
     [ValidateSet('Family','Release','Starter','Stress','Races','Ancot','Miho','Monolyn')][string]$Suite = 'Family',
     [switch]$StartupOnly,
     [string]$LoadSave,
-    [int]$TimeoutSeconds = 180
+    [int]$TimeoutSeconds = 180,
+    [switch]$WithEBF
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,7 @@ $coreRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $artifactRoot = Join-Path $coreRoot '.runtime-test-1.7'
 $testRoot = Join-Path $artifactRoot "$DlcProfile-$Language"
 if ($Suite -ne 'Family') { $testRoot = Join-Path $artifactRoot "$Suite-$DlcProfile-$Language" }
+if ($WithEBF) { $testRoot += '-EBF' }
 if ($LoadSave) {
     if ($StartupOnly) { throw 'LoadSave and StartupOnly are mutually exclusive.' }
     $testRoot += '-Imported'
@@ -46,6 +48,10 @@ if ($Suite -ne 'Family') {
     }
     $ids += 'darthcy.lc.anomalycore','darthcy.lc.abnormalities'
     if ($raceTest) { $ids += 'darthcy.lc.har.patch' }
+}
+if ($WithEBF) {
+    $index = $ids.IndexOf('darthcy.lc.anomalycore')
+    $ids = $ids[0..($index-1)] + 'v1024.ebframework' + $ids[$index..($ids.Count-1)]
 }
 $gameVersion = ((Get-Content -LiteralPath (Join-Path $RimWorldRoot 'Version.txt') -TotalCount 1) -split '\s+')[0]
 $config = "<ModsConfigData><version>$gameVersion</version><activeMods>" +
@@ -107,6 +113,10 @@ try {
         if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
         $process = $null
         if (-not $finished) { throw "Runtime stage '$stage' failed or timed out; inspect $log" }
+        if ($WithEBF -and $Suite -eq 'Release' -and $stage -eq 'map' -and
+            -not $content.Contains('[LC17] PALE passed: EBF=True')) {
+            throw "EBF health adjustment was not exercised; inspect $log"
+        }
         # The quick-test scenario can log this base-game initialization warning.
         # VBE's optional VELogo is also absent in the installed third-party package.
         $errors = Get-Content -LiteralPath $log | Where-Object {

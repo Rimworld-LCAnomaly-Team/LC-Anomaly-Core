@@ -89,7 +89,9 @@ public class ValidationComponent : GameComponent
                     {
                         TransactionValidation.Run(Find.CurrentMap);
                         AbnormalityReleaseValidation.Run(Find.CurrentMap);
+                        ArchiveValidation.Run(Find.CurrentMap);
                     }
+                    if (loading) ArchiveValidation.Checkpoint(Find.CurrentMap,true);
                     if (loading) ReleaseCheckpoint.Verify(Find.CurrentMap);
                     FacilityReleaseValidation.Run(Find.CurrentMap, loading);
                     if (!loading)
@@ -97,6 +99,7 @@ public class ValidationComponent : GameComponent
                         TransactionValidation.CheckColonySwitch(Find.CurrentMap);
                         ReleaseCheckpoint.Prepare(Find.CurrentMap);
                     }
+                    if (!loading) ArchiveValidation.Checkpoint(Find.CurrentMap,false);
                 }
                 if (!loading) GameDataSaveLoader.SaveGame("LC17_Validation");
                 string liveVariable = loading ? "LC17_STRESS_BREACH_LIVE_TICKS" : "LC17_STRESS_LIVE_TICKS";

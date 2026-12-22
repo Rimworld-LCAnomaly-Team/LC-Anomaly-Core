@@ -18,6 +18,16 @@ namespace LCAnomalyCore.Util
     /// <summary>表示 <c>DamageUtils</c> 类型。</summary>
     public static class DamageUtils
     {
+        // EBF 需要具体的部位记录才能区分同名的左右肢体。只缓存入口，义体变化后重新查询上限。
+        private static readonly Func<BodyPartRecord, Pawn, float> EbfMaxHealth =
+            GenTypes.GetTypeInAnyAssembly("EBF.VanillaExtender")
+                ?.GetMethod("GetMaxHealthForBodyPart", new[] { typeof(BodyPartRecord), typeof(Pawn) })
+                ?.CreateDelegate<Func<BodyPartRecord, Pawn, float>>();
+
+        /// <summary>读取目标部位的有效生命上限。未加载 Elite Bionics Framework 时沿用原版。</summary>
+        public static float GetPartMaxHealth(BodyPartRecord part, Pawn pawn) =>
+            EbfMaxHealth != null ? EbfMaxHealth(part, pawn) : part.def.GetMaxHealth(pawn);
+
         /// <summary>执行 <c>LevelTag2Int</c> 定义的操作。</summary>
         public static int LevelTag2Int(string tag)
         {
@@ -120,7 +130,9 @@ namespace LCAnomalyCore.Util
                 }
             }
 
-            int entityDefenseLevel = (victim is Pawn victimEntity && TryGetEntityRiskLevel(victimEntity.def, out LCRiskLevel entityDefLevel))
+            // 部分事件目标使用建筑承载耐久，仍按其显式声明的危险等级结算。
+            int entityDefenseLevel = (victim is Pawn or ILCFourColorDynamicResistance) &&
+                TryGetEntityRiskLevel(victim.def, out LCRiskLevel entityDefLevel)
                 ? (int)entityDefLevel
                 : (int)LCRiskLevel.ZAYIN;
             float resistance = 1f;

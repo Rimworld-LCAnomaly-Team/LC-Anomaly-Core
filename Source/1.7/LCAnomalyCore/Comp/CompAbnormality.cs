@@ -406,6 +406,9 @@ namespace LCAnomalyCore.Comp
         {
         }
 
+        /// <summary>使用独立结果规则的异想体可覆盖默认的良好加一、差评减一。</summary>
+        protected virtual bool UseDefaultStudyCounter => true;
+
         /// <summary>
         /// 研究质量：优秀
         /// </summary>
@@ -422,7 +425,7 @@ namespace LCAnomalyCore.Comp
             StudyUtil.DoStudyResultEffect(studier, (Pawn)parent, LC_StudyResult.Good);
             AccessoryableComp?.CheckGiveAccessory(studier);
 
-            QliphothCountCurrent++;
+            if (UseDefaultStudyCounter) QliphothCountCurrent++;
             if (!resolvingInterruptedStudy) OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Good);
         }
 
@@ -454,7 +457,7 @@ namespace LCAnomalyCore.Comp
             StudyUtil.DoStudyResultEffect(studier, (Pawn)parent, LC_StudyResult.Bad);
             AccessoryableComp?.CheckGiveAccessory(studier);
 
-            QliphothCountCurrent--;
+            if (UseDefaultStudyCounter) QliphothCountCurrent--;
             if (!resolvingInterruptedStudy) OnAnyAbnormalityStudyCompleted?.Invoke(studier, this, LC_StudyResult.Bad);
         }
 

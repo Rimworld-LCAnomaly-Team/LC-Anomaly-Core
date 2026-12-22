@@ -5290,14 +5290,14 @@ public static class GameplayValidation
         }
 
         BodyPartRecord wdCore = wdPawn.RaceProps.body.corePart;
-        float wdTorsoHit = Mathf.Min(35f, wdCore.def.GetMaxHealth(wdPawn) * 0.14f);
+        float wdTorsoHit = Mathf.Min(35f, DamageUtils.GetPartMaxHealth(wdCore, wdPawn) * 0.14f);
         for (int pass = 0; pass < 3 && !wdPawn.Dead && wdPawn.health.summaryHealth.SummaryHealthPercent >= 0.82f; pass++)
         {
             wdPawn.TakeDamage(new DamageInfo(RimWorld.DamageDefOf.Blunt, wdTorsoHit, 2f, -1f, null, wdCore));
-            foreach (BodyPartRecord limb in wdCore.parts.Where(p => p.depth == BodyPartDepth.Outside && p.def.defName != "Neck" && p.def.defName != "Head" && p.def.GetMaxHealth(wdPawn) > 40f).Take(4))
+            foreach (BodyPartRecord limb in wdCore.parts.Where(p => p.depth == BodyPartDepth.Outside && p.def.defName != "Neck" && p.def.defName != "Head" && DamageUtils.GetPartMaxHealth(p, wdPawn) > 40f).Take(4))
             {
                 if (wdPawn.Dead || wdPawn.health.summaryHealth.SummaryHealthPercent < 0.82f) break;
-                wdPawn.TakeDamage(new DamageInfo(RimWorld.DamageDefOf.Blunt, Mathf.Min(25f, limb.def.GetMaxHealth(wdPawn) * 0.20f), 2f, -1f, null, limb));
+                wdPawn.TakeDamage(new DamageInfo(RimWorld.DamageDefOf.Blunt, Mathf.Min(25f, DamageUtils.GetPartMaxHealth(limb, wdPawn) * 0.20f), 2f, -1f, null, limb));
             }
         }
         if (wdPawn.Dead)
@@ -5455,7 +5455,7 @@ public static class GameplayValidation
         }
 
         BodyPartRecord scCore = scPawn.RaceProps.body.corePart;
-        scPawn.TakeDamage(new DamageInfo(RimWorld.DamageDefOf.Blunt, Mathf.Min(35f, scCore.def.GetMaxHealth(scPawn) * 0.15f), 2f, -1f, null, scCore));
+        scPawn.TakeDamage(new DamageInfo(RimWorld.DamageDefOf.Blunt, Mathf.Min(35f, DamageUtils.GetPartMaxHealth(scCore, scPawn) * 0.15f), 2f, -1f, null, scCore));
         if (scPawn.Dead)
         {
             throw new InvalidOperationException("Injuring breached Scarecrow for Brain Drain check unexpectedly killed it.");

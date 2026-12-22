@@ -59,6 +59,7 @@ internal static class ReleaseCheckpoint
         var runner = GenSpawn.Spawn(ThingDef.Named("LC_MagicBulletSkillRunnerFX"), pawn.Position, map);
         Call(runner, "Initialize", pawn, null, map.Center.ToVector3Shifted(), Vector3.right, new FloatRange(22f, 28f), 0.8f, weapon.def);
         Advance(runner, "Tick", 15);
+        BlackForestValidation.Prepare(map);
         Log.Message("[LC17 Validation] CHECKPOINT SAVING; paid reroll, sixth projectile, seventh aim, queued meltdown, barrage, set hits=6");
     }
 
@@ -95,6 +96,7 @@ internal static class ReleaseCheckpoint
             && fields.Field("shotsFired").GetValue<int>() == 1 && gun.PeBoxComp.CurAmountIndiPebox == 0, "eighth request");
         Advance(gun, "TickFiringSequence", 150);
         Check(Things(map, "MagicBullet_Request").Count == 4, "eighth projectile");
+        BlackForestValidation.Verify(map);
         Log.Message("[LC17 Validation] CHECKPOINT PASS; shared=9, reroll retry, shots=6/7/8 + meltdown, hit history, barrage, set resonance and cooldown");
     }
 }

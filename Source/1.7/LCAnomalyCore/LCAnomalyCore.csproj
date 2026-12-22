@@ -130,6 +130,7 @@
     <Compile Include="Interface\IHoldingPlatformWorkTypeSelectable.cs" />
     <Compile Include="Interface\IAbnormalityContainmentUnit.cs" />
     <Compile Include="Interface\ILCFourColorDynamicResistance.cs" />
+    <Compile Include="Interface\ILCBreachCombatant.cs" />
     <Compile Include="Interface\ILCMeleeAnimation.cs" />
     <Compile Include="Interface\ILCDirectRangedAttack.cs" />
     <Compile Include="Interface\ILCPawnDamageInterceptor.cs" />
@@ -180,6 +181,7 @@
     <Compile Include="Patch\Patch_Pawn_MeleeVerbs_GetUpdatedAvailableVerbsList.cs" />
     <Compile Include="Patch\Patch_Pawn_MeleeVerbs_TryGetMeleeVerb.cs" />
     <Compile Include="Patch\Patch_Verb_MeleeAttack_TryCastShot.cs" />
+    <Compile Include="Patch\Patch_Verb_EgoMeleeWindup.cs" />
     <Compile Include="Patch\Patch_Pawn_DrawTracker_Notify_MeleeAttackOn.cs" />
     <Compile Include="Patch\EgoWeaponAutoCastUtility.cs" />
     <Compile Include="Patch\Patch_Command_Ability_GizmoOnGUIInt.cs" />

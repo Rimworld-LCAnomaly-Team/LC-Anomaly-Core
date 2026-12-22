@@ -7,8 +7,10 @@ namespace LCAnomalyCore.Comp
     /// <summary>
     /// LC实体Pawn基类
     /// </summary>
-    public class LC_EntityBasePawn : Pawn
+    public class LC_EntityBasePawn : Pawn, Interface.ILCBreachCombatant
     {
+        public virtual int? BreachGroup => EntityComp?.Escaped == true && !IsContainedInRoom ? thingIDNumber : null;
+
         private Defs.AbnormalityCodexEntryDef codexEntry;
 
         // 仅供普通近战复用技能的骨骼动作。独立于技能计时与伤害事件，被其他动作打断后不恢复。

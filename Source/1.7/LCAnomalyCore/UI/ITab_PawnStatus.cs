@@ -100,9 +100,10 @@ namespace LCAnomalyCore.UI
                 Text.Font = GameFont.Small;
                 Text.Anchor = TextAnchor.MiddleLeft;
                 GUI.color = GoldAccent;
-                Widgets.LabelEllipses(new Rect(headerBar.x + 8f, headerBar.y, 160f, headerBar.height), pawn.LabelShortCap);
-
                 Rect gradePill = new Rect(headerBar.xMax - 122f, headerBar.y + 5f, 114f, 22f);
+                // 标题纹理左侧的斜金条随宽度一起缩放，姓名与右侧等级框各留一段空白。
+                float nameX = headerBar.x + Mathf.Max(32f, headerBar.width * .085f);
+                Widgets.LabelEllipses(new Rect(nameX, headerBar.y, gradePill.x - 8f - nameX, headerBar.height), pawn.LabelShortCap);
                 Color gradeColor = status.Enabled ? GoldAccent : new Color(0.95f, 0.34f, 0.32f);
                 Widgets.DrawBoxSolidWithOutline(gradePill, new Color(0.14f, 0.11f, 0.08f, 0.94f), gradeColor);
                 Text.Font = GameFont.Tiny;

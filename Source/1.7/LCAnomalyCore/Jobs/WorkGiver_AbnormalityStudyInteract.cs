@@ -1,4 +1,4 @@
-﻿using LCAnomalyCore.Comp;
+using LCAnomalyCore.Comp;
 using LCAnomalyCore.Comp.Pawns;
 using LCAnomalyCore.Interface;
 using LCAnomalyCore.Util;
@@ -12,6 +12,8 @@ namespace LCAnomalyCore.Jobs
     /// <summary>表示 <c>WorkGiver_AbnormalityStudyInteract</c> 类型。</summary>
     public class WorkGiver_AbnormalityStudyInteract : WorkGiver_AbnormalityStudyBase
     {
+        public static event System.Func<Pawn, string> StudyRestriction;
+
         /// <inheritdoc />
         public override bool ShouldSkip(Pawn pawn, bool forced = false)
         {
@@ -34,6 +36,11 @@ namespace LCAnomalyCore.Jobs
         /// <inheritdoc />
         public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
         {
+            if (StudyRestriction?.Invoke(pawn) is string restriction)
+            {
+                if (forced) JobFailReason.Is(restriction);
+                return false;
+            }
             if (t == null)
             {
                 return false;

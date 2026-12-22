@@ -15,8 +15,27 @@ public static class AbnormalityReleaseValidation
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
+    private static void CheckEggArt()
+    {
+        var seen = new HashSet<UnityEngine.Texture2D>();
+        foreach (var egg in DefDatabase<ThingDef>.AllDefs.OfType<ThingDef_AbnormalityEgg>())
+        {
+            var props = egg.comps.OfType<LC_CompProperties_InteractableEgg>().Single();
+            var item = ContentFinder<UnityEngine.Texture2D>.Get(egg.graphicData.texPath);
+            var command = ContentFinder<UnityEngine.Texture2D>.Get(props.activateTexPath);
+            if (item == null || command == null || item.width != 512 || item.height != 512 ||
+                command.width != 128 || command.height != 128 || !seen.Add(item) || !seen.Add(command) ||
+                props.activateTexPath != "UI/Commands/Smash" + egg.defName)
+                throw new InvalidOperationException("Invalid egg art or smash command: " + egg.defName);
+        }
+        if (seen.Count == 0) throw new InvalidOperationException("No containment egg art loaded.");
+        Log.Message($"[LC17] Egg textures loaded: {seen.Count / 2} distinct egg and command pairs.");
+    }
+
     public static void Run(Map map)
     {
+        CheckEggArt();
+        CheckPaleDamage(map);
         if (map.mapPawns.AllPawnsSpawned.Any(p => p.TryGetComp<CompAbnormality>() != null
             || p.def.defName.StartsWith("LCOrdeal_", StringComparison.Ordinal)))
             throw new InvalidOperationException("Abnormality release validation requires a fresh map without active LC encounters.");
@@ -110,6 +129,51 @@ public static class AbnormalityReleaseValidation
             }
             // 不向殖民者实际发射第七发。
             Call(gun, "ResetFiringSequence");
+        }
+    }
+
+    private static void CheckPaleDamage(Map map)
+    {
+        var pawn = GameplayValidation.SpawnValidationColonist(map, map.Center);
+        Hediff adjustment = null;
+        try
+        {
+            pawn.apparel.DestroyAll();
+            var torso = pawn.RaceProps.body.corePart;
+            float original = DamageUtils.GetPartMaxHealth(torso, pawn);
+            bool ebf = ModsConfig.IsActive("V1024.EBFramework");
+            if (ebf)
+            {
+                // 临时给这名测试员工的躯干增加 20 HP，防止仅消除日志却仍读到原版值。
+                var propsType = GenTypes.GetTypeInAnyAssembly("EBF.Hediffs.HediffCompProperties_MaxHPAdjust");
+                var props = (HediffCompProperties)Activator.CreateInstance(propsType);
+                propsType.GetField("linearAdjustment").SetValue(props, 20);
+                var def = new HediffDef
+                {
+                    defName = "LC17_TestTorso", label = "test torso",
+                    hediffClass = typeof(HediffWithComps), comps = new() { props }
+                };
+                adjustment = pawn.health.AddHediff(def, torso);
+            }
+            float max = DamageUtils.GetPartMaxHealth(torso, pawn);
+            float expected = ebf ? original + 20f : MathF.Ceiling(torso.def.hitPoints * pawn.HealthScale);
+            var method = typeof(LCAnomalyCore.DamageWorker.DamageWorker_FourColor)
+                .GetMethod("GetPaleDamage", BindingFlags.Static | BindingFlags.NonPublic);
+            float pale = (float)method.Invoke(null, new object[] { 15f, pawn });
+            float factor = Math.Max(.01f, pawn.GetStatValue(RimWorld.StatDefOf.IncomingDamageFactor));
+            if (Math.Abs(max - expected) > .01f || Math.Abs(pale - Math.Max(1f, expected * .15f / factor)) > .01f)
+                throw new InvalidOperationException($"Pale damage: EBF={ebf}, {original} -> {max}, expected {expected}, damage {pale}");
+            var result = pawn.TakeDamage(new DamageInfo(LCAnomalyCore.Defs.DamageDefOf.LC_PaleDamage, 15f,
+                weapon: ThingDef.Named("EgoWeapon_ApocalypseBird")));
+            if (result.totalDamageDealt <= 0f || !pawn.health.hediffSet.hediffs.OfType<Hediff_Injury>().Any(h => h.Part == torso))
+                throw new InvalidOperationException("Twilight PALE did not injure the core part");
+            Log.Message($"[LC17] PALE passed: EBF={ebf}, max HP {original} -> {max}, 15 points -> {pale}, Twilight injury");
+        }
+        finally
+        {
+            // Destroy 后测试员工仍可能进入世界人物列表，不能把动态 Def 留在测试存档里。
+            if (adjustment != null) pawn.health.RemoveHediff(adjustment);
+            pawn.Destroy();
         }
     }
 

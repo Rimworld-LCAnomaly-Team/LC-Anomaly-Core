@@ -207,6 +207,13 @@ namespace LCAnomalyCore.Render.Weapon
                     continue;
                 }
 
+                if (playback.RequiredStance != null && pawn.stances?.curStance != playback.RequiredStance)
+                {
+                    playback.Cancelled = true;
+                    activeByPawnId.TryRemove(pawnId, out _);
+                    continue;
+                }
+
                 if (playback.RequiredWarmupVerb != null)
                 {
                     if (!(pawn.stances?.curStance is Stance_Warmup sw) || sw.verb != playback.RequiredWarmupVerb)

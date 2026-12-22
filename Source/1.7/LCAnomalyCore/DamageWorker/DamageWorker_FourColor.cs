@@ -84,7 +84,7 @@ namespace LCAnomalyCore.DamageWorker
             if (victim is Pawn pawn && DamageUtils.CanTakeMentalDamage(pawn))
             {
                 float incomingFactor = Mathf.Max(0.01f, pawn.GetStatValue(RimWorld.StatDefOf.IncomingDamageFactor));
-                return Mathf.Max(1f, pawn.RaceProps.body.corePart.def.GetMaxHealth(pawn)
+                return Mathf.Max(1f, DamageUtils.GetPartMaxHealth(pawn.RaceProps.body.corePart, pawn)
                     * palePoints * 0.01f / incomingFactor);
             }
             return palePoints;

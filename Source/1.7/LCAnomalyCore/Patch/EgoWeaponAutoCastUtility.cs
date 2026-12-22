@@ -203,12 +203,10 @@ namespace LCAnomalyCore.Patch
                 return false;
             }
 
-            if (caster.Faction != null && targetPawn.Faction != null && !targetPawn.HostileTo(caster))
+            // 手动技能允许指定中立或友军，自动施放不能继承此权限。
+            if (!targetPawn.HostileTo(caster))
             {
-                if (targetPawn.Faction == caster.Faction || targetPawn.Faction.RelationKindWith(caster.Faction) == FactionRelationKind.Ally)
-                {
-                    return false;
-                }
+                return false;
             }
 
             if (requireActiveThreat)

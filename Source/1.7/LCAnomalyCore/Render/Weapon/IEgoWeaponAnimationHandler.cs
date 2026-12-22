@@ -16,7 +16,10 @@ namespace LCAnomalyCore.Render.Weapon
         /// <summary>绘制武器本体及附加部件或残影；返回 true 表示由本处理器接管渲染，跳过原版默认武器绘制。</summary>
         bool TryDrawWeapon(in EgoWeaponDrawContext ctx);
 
-        /// <summary>当持握者以该 E.G.O. 武器发动普通近战攻击（含命中、未命中、闪避、护盾吸收与致命一击）时调用，确保必然触发普攻动画。</summary>
+        /// <summary>有前摇的武器可接管本次出手，在接触帧继续原 Verb。其余武器沿用即时判定。</summary>
+        bool TryStartMeleeWindup(Pawn attacker, ThingWithComps weapon, Thing target, Verb_MeleeAttack verb) => false;
+
+        /// <summary>原版近战命中判定前触发，包含未命中、闪避、护盾吸收与致命一击。</summary>
         void OnNormalMeleeAttack(Pawn attacker, ThingWithComps weapon, Thing target, Verb_MeleeAttack verb);
     }
 }

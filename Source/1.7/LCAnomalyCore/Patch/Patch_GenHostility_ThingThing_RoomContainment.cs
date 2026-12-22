@@ -1,11 +1,7 @@
-using System.Collections.Generic;
-using System.Linq;
 using HarmonyLib;
-using LCAnomalyCore.Buildings;
-using LCAnomalyCore.Comp;
+using LCAnomalyCore.Interface;
 using RimWorld;
 using Verse;
-using Verse.AI;
 
 namespace LCAnomalyCore.Patch
 {
@@ -17,6 +13,16 @@ namespace LCAnomalyCore.Patch
             if (__result && (Patch_RoomContainment.IsContainedInRoom(a) || Patch_RoomContainment.IsContainedInRoom(b)))
             {
                 __result = false;
+                return;
+            }
+
+            // 仅覆盖同图的两个出逃实体，普通 Pawn 和阵营关系仍由原版决定。
+            if (a is ILCBreachCombatant first && b is ILCBreachCombatant second &&
+                a != b && a is Pawn { Spawned: true, Dead: false } &&
+                b is Pawn { Spawned: true, Dead: false } && a.Map == b.Map &&
+                first.BreachGroup is int groupA && second.BreachGroup is int groupB)
+            {
+                __result = groupA != groupB;
             }
         }
     }

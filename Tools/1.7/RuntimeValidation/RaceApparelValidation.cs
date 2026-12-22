@@ -12,10 +12,10 @@ internal static class RaceApparelValidation
 {
     private static readonly (string mod, string name, string race, string kind, string[] bodies, int suits, int accessories)[] Cases =
     {
-        ("miho.fortifiedoutremer", "Miho", "Alien_Miho", "Miho_Colonist", ["Female", "Thin"], 22, 1),
-        ("asel.monolynrace", "Monolyn", "MNRace", "Monolyn_WandererPlayer", ["Thin"], 22, 0),
-        ("ancot.kiirorace", "Kiiro", "Kiiro_Race", "Kiiro_Colonist", ["Female"], 22, 1),
-        ("ancot.milirarace", "Milira", "Milira_Race", "Milira_Colonist", ["Female"], 22, 0)
+        ("miho.fortifiedoutremer", "Miho", "Alien_Miho", "Miho_Colonist", ["Female", "Thin"], 30, 2),
+        ("asel.monolynrace", "Monolyn", "MNRace", "Monolyn_WandererPlayer", ["Thin"], 30, 1),
+        ("ancot.kiirorace", "Kiiro", "Kiiro_Race", "Kiiro_Colonist", ["Female"], 30, 2),
+        ("ancot.milirarace", "Milira", "Milira_Race", "Milira_Colonist", ["Female"], 30, 1)
     };
 
     public static void Run(Map map)
@@ -77,7 +77,7 @@ internal static class RaceApparelValidation
                     route.entries.Count != test.suits + test.accessories ||
                     route.entries.Select(e => e.apparelDefName).Distinct().Count() != test.suits + test.accessories ||
                     route.entries.Count(e => e.apparelDefName.StartsWith("Apparel_") && e.apparelDefName.EndsWith("Suit")) != test.suits ||
-                    route.entries.Count(e => e.apparelDefName == "Accessory_MeatLantern") != test.accessories)
+                    route.entries.Count(e => e.apparelDefName.StartsWith("Accessory_")) != test.accessories)
                     throw new InvalidOperationException($"HAR coverage mismatch for {test.name}.");
                 foreach (string body in test.bodies)
                 {
@@ -131,6 +131,15 @@ internal static class RaceApparelValidation
                             Log.Message($"[LC17 Validation] HAR FALLBACK; race={test.name}; body={body}; Hulk -> {fallback}");
                         }
                         Render(pawn, output, $"{test.name}_{body}_{def.defName}", render, frame);
+                        if (def.defName == "Apparel_ApocalypseBirdSuit")
+                        {
+                            var wing = (Apparel)ThingMaker.MakeThing(ThingDef.Named("Accessory_ApocalypseBird"));
+                            pawn.apparel.Wear(wing, dropReplacedApparel: false);
+                            if (!pawn.apparel.WornApparel.Contains(item) || !pawn.apparel.WornApparel.Contains(wing))
+                                throw new InvalidOperationException($"Twilight wing conflicts with suit for {test.race}.");
+                            Render(pawn, output, $"{test.name}_{body}_Twilight", render, frame);
+                            outfits++;
+                        }
                         pawn.apparel.DestroyAll();
                         outfits++;
                     }

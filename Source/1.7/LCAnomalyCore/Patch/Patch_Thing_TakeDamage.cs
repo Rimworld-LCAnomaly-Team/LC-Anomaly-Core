@@ -13,6 +13,9 @@ namespace LCAnomalyCore.Patch
     public static class Patch_Thing_TakeDamage
     {
         /// <summary>当任意 Pawn 对目标造成有效伤害后触发（仅在存在订阅者且伤害大于 0 时派发）。</summary>
+        public delegate void IncomingDamage(Pawn pawn, ref DamageInfo damage);
+        public static event IncomingDamage OnIncomingDamage;
+
         public static event Action<Pawn, Thing, DamageInfo, float> OnPawnDealtDamage;
 
         /// <summary>执行 <c>Prefix</c> 定义的操作。</summary>
@@ -26,6 +29,7 @@ namespace LCAnomalyCore.Patch
             }
 
             DamageUtils.ConvertWeaponDamage(ref dinfo);
+            if (__instance is Pawn pawn) OnIncomingDamage?.Invoke(pawn, ref dinfo);
 
             // 非四色伤害由这里统一附加古老的信念赐福倍率，避免与 DamageUtils.GetAdjustedDamage 重复叠加
             if (dinfo.Def?.GetModExtension<FourColorDamageExtension>() == null)

@@ -21,6 +21,7 @@ namespace LCAnomalyCore.Render.Weapon
         public bool FacingLeft;
         public int Variant;
         public Verb RequiredWarmupVerb;
+        public Stance RequiredStance;
         public volatile bool Cancelled;
 
         // 供 ParallelPreDraw 工作线程无锁读取的预计算身体姿势快照
