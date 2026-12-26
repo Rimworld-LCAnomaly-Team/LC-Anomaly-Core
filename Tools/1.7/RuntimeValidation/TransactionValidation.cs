@@ -85,12 +85,12 @@ internal static class TransactionValidation
     private static Building_DepartmentCore Core(Map map, List<Thing> spawned, string department) =>
         (Building_DepartmentCore)SpawnBuilding(map, spawned, DefDatabase<ThingDef>.GetNamed("LC_DepartmentCore_" + department));
 
-    private static Pawn SpawnPawn(Map map, List<Thing> spawned, PawnKindDef kind, Faction faction)
+    private static Pawn SpawnPawn(Map map, List<Thing> spawned, PawnKindDef kind, Faction faction, IntVec3? cell = null)
     {
         var pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, faction,
             forceGenerateNewPawn: true, canGeneratePawnRelations: false));
         spawned.Add(pawn);
-        GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 10), map);
+        GenSpawn.Spawn(pawn, cell ?? CellFinder.RandomClosewalkCellNear(map.Center, map, 10), map);
         return pawn;
     }
 
@@ -218,8 +218,14 @@ internal static class TransactionValidation
         ThingDef[] offers = draw.PendingCandidates.ToArray();
         Check(draw.CountAvailableResource(LCDefs.Cogito) == 0 && offers.Length == 3, "initial charge or candidate count");
 
+        // Only the injected rejection should block delivery. A walkable tile near the
+        // map centre can be fogged or surrounded by terrain that cannot hold an item.
+        IntVec3 open = map.AllCells.First(c => !c.CloseToEdge(map, 10) &&
+            CellRect.CenteredOn(c, 1).Cells.All(t => t.Standable(map) && !t.Fogged(map)
+                && t.GetEdifice(map) == null && t.GetFirstItem(map) == null
+                && t.GetFirstBuilding(map) == null && t.GetFirstPawn(map) == null));
         Pawn entity = SpawnPawn(map, spawned, DefDatabase<PawnKindDef>.GetNamed("DerFreischutz"),
-            LCContainmentUtility.AbnormalityFaction);
+            LCContainmentUtility.AbnormalityFaction, open);
         var ego = entity.GetComp<CompEgoExtractable>();
         var boxes = entity.GetComp<CompPeBoxProduce>();
         var extract = AccessTools.Method(typeof(CompEgoExtractable), "ExtractEGO");
@@ -261,8 +267,11 @@ internal static class TransactionValidation
 
             var previous = map.listerThings.ThingsOfDef(ego.Props.weaponExtracted).ToHashSet();
             extract.Invoke(ego, new object[] { EGO_TYPE.Weapon });
-            var weapon = map.listerThings.ThingsOfDef(ego.Props.weaponExtracted).Single(t => !previous.Contains(t));
-            spawned.Add(weapon);
+            var created = map.listerThings.ThingsOfDef(ego.Props.weaponExtracted).Where(t => !previous.Contains(t)).ToArray();
+            spawned.AddRange(created);
+            Check(created.Length == 1, $"E.G.O retry at {entity.PositionHeld} placed {created.Length} weapons, " +
+                $"events={egoEvents}, count={ego.CurAmountWeapon}, PE={boxes.CurAmountIndiPebox}/{cost}");
+            var weapon = created[0];
             Check(weapon.Spawned && boxes.CurAmountIndiPebox == 0 && ego.CurAmountWeapon == 1
                 && egoEvents == 1, "E.G.O retry did not settle once");
         }

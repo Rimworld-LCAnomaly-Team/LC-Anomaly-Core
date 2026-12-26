@@ -232,6 +232,16 @@ namespace LCAnomalyCore.Comp
         /// </summary>
         public bool Escaped => escaped;
 
+        /// <summary>授权外出期间保留终端绑定，收容室本身仍须完整。</summary>
+        public virtual bool OnContainmentExcursion => false;
+
+        /// <summary>不自动锁定的出逃目标仍可通过手动攻击指令选取。</summary>
+        public virtual bool SuppressAutoTarget => false;
+        public virtual bool HideBreachOverlay => false;
+        public virtual bool ReplacesStandardWork => false;
+        public virtual string StudyRestrictionFor(Pawn pawn) => null;
+        public virtual string WorkLabel(EAnomalyWorkType type) => null;
+
         /// <summary>表示 <c>escaped</c>。</summary>
         protected bool escaped = false;
 
@@ -514,14 +524,14 @@ namespace LCAnomalyCore.Comp
         protected virtual float StudySuccessRateCalculate(CompPawnStatus studier, EAnomalyWorkType workType)
         {
             //默认基本成功率为 每点正义值x0.2%
-            float baseRate = studier != null ? studier.GetPawnStatusLevel(EPawnStatus.Justice).Status * 0.002f : 0f;
+            float baseRate = studier != null ? studier.GetStudyStatus(EPawnStatus.Justice) * 0.002f : 0f;
             //观察等级解锁的成功率
             float unlockRate = StudiableComp?.GetWorkSuccessRateOffset() ?? 0f;
             //情报部员工额外成功率加成
             Pawn studierPawn = studier?.parent as Pawn;
             float deptBonus = DepartmentCoreUtility.GetStudySuccessRateBonus(studierPawn);
             //状态 Hediff 研究工作成功率修正（如癫狂研究员的笔记）
-            float modifierBonus = 0f;
+            float modifierBonus = ModExtensions.EgoGiftBonus.Total(studierPawn, true, parent?.def) * .01f;
             List<Hediff> hediffs = studierPawn?.health?.hediffSet?.hediffs;
             if (hediffs != null)
             {

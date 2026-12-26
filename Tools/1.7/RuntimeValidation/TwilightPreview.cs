@@ -36,6 +36,18 @@ internal static class TwilightPreview
         finally { drawing = false; }
     }
 
+    internal static void DrawImmediately(Action draw)
+    {
+        drawing=true;
+        try { draw(); }
+        finally
+        {
+            drawing=false;
+            foreach (var copy in copies.Values) UnityEngine.Object.Destroy(copy);
+            copies.Clear();
+        }
+    }
+
     private static void Immediate(ref Matrix4x4 matrix, ref Material mat, ref bool drawNow, MaterialPropertyBlock properties)
     {
         if (!drawing) return;
@@ -52,7 +64,8 @@ internal static class TwilightPreview
     internal static void ExportArchive(Pawn pawn,string name,string mode)
     {
         bool idle=mode=="idle";
-        string output=Environment.GetEnvironmentVariable(idle ? "LC17_IDLE_FRAMES" : "LC17_EGO_FRAMES");
+        var review=OrchardValidation.ReviewDirectory(name,idle ? "idle" : "ego");
+        string output=review??Environment.GetEnvironmentVariable(idle ? "LC17_IDLE_FRAMES" : "LC17_EGO_FRAMES");
         if(string.IsNullOrEmpty(output)) return;
         EgoWeaponAnimPlayback play=null;
         if(!idle && !EgoWeaponAnimationManager.TryGetActive(pawn,out play)) return;
@@ -63,7 +76,8 @@ internal static class TwilightPreview
         var camera=AccessTools.Method(typeof(PawnCacheRenderer),"OnPostRender");
         var submit=AccessTools.Method(typeof(GenDraw),"DrawMeshNowOrLater",new[]{
             typeof(Mesh),typeof(Matrix4x4),typeof(Material),typeof(bool),typeof(MaterialPropertyBlock)});
-        var rt=RenderTexture.GetTemporary(600,360,24);
+        int scale=review==null ? 1 : 2;
+        var rt=RenderTexture.GetTemporary(600*scale,360*scale,24);
         try
         {
             harmony.Patch(camera,postfix:new HarmonyMethod(typeof(TwilightPreview),nameof(DrawEquipment)));
@@ -73,6 +87,9 @@ internal static class TwilightPreview
             EgoWeaponAnimationManager.TryGetHandler(pawn.equipment.Primary.def.defName,out var handler);
             var track=Traverse.Create(handler);
             int beat=idle ? 0 : track.Field("Beat").GetValue<int>();
+            bool paradise=name=="WhiteNight" && !idle;
+            if (paradise && mode=="shot") beat=track.Property("Contact").GetValue<int>();
+            var specialFx=paradise ? AccessTools.Method(GenTypes.GetTypeInAnyAssembly("LCAbnormalities.WhiteNight.AdventVisuals"),"Attack") : null;
             var tint=idle ? Color.white : track.Field("Tint").GetValue<Color>();
             var fx=AccessTools.Method(GenTypes.GetTypeInAnyAssembly("LCAbnormalities.Archive.ArchiveVfx"),"Technique");
             foreach(var facing in new[]{Rot4.East,Rot4.West})
@@ -90,10 +107,13 @@ internal static class TwilightPreview
                         return;
                     }
                     PawnRenderUtility.DrawEquipmentAndApparelExtras(pawn,origin,facing,PawnRenderFlags.None);
-                    if(mode=="art")
+                    if(paradise)
+                        specialFx.Invoke(null,new object[]{origin,new Vector3(sign*2.3f,.35f,0),GenTicks.TicksGame-play.StartTick-beat,mode=="shot",32f,null,null});
+                    else if(mode=="art")
                         fx.Invoke(null,new object[]{name,origin,new Vector3(sign*2.3f,.35f,0),GenTicks.TicksGame-play.StartTick-beat,tint,pawn.equipment.Primary});
                 };
-                int stride=name=="KnightOfDespair" && mode=="art" ? 1 : 3;
+                bool detail=paradise && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LC17_ADVENT_MOTION"));
+                int stride=detail || name=="KnightOfDespair" && mode=="art" ? 1 : 3;
                 for(int t=0;t<(idle ? 105 : play.DurationTicks);t+=stride)
                 {
                     if(idle) Find.TickManager.DebugSetTicksGame(start+t);
@@ -102,7 +122,11 @@ internal static class TwilightPreview
                         play.StartTick=GenTicks.TicksGame-t;
                         EgoWeaponAnimationManager.TickAll();
                     }
-                    Find.PawnCacheRenderer.RenderPawn(pawn,rt,new Vector3(sign*.73f,0,0),idle ? .64f : .32f,0,facing);
+                    bool wide=review!=null && mode=="art" &&
+                        name is "SnowWhiteApple" or "Alriune" or "LittlePrince" or "MoonPiano" or "ParasiteTree" or "CherryBlossoms";
+                    bool high=review!=null && mode=="art" && name is "GalaxyChild" or "Rudolta";
+                    Find.PawnCacheRenderer.RenderPawn(pawn,rt,new Vector3(sign*.73f,0,high ? 1.15f : 0),
+                        idle ? .64f : high ? .218f : wide ? .205f : .32f,0,facing);
                     var image=rt.CreateTexture2D(TextureFormat.RGBA32,false);
                     try{File.WriteAllBytes(Path.Combine(output,$"{name}_{mode}_{facing.AsInt}_{t:D3}.png"),image.EncodeToPNG());}
                     finally{UnityEngine.Object.Destroy(image);}

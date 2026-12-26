@@ -198,7 +198,8 @@ namespace LCAnomalyCore.Patch
             }
 
             if (targetPawn == caster || !targetPawn.Spawned || targetPawn.Map != caster.Map
-                || targetPawn.Dead || targetPawn.Downed || targetPawn.IsPsychologicallyInvisible())
+                || targetPawn.Dead || targetPawn.Downed || targetPawn.IsPsychologicallyInvisible()
+                || targetPawn is LCAnomalyCore.Comp.LC_EntityBasePawn abnormality && abnormality.EntityComp?.SuppressAutoTarget == true)
             {
                 return false;
             }

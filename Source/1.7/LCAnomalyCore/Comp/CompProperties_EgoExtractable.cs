@@ -14,6 +14,9 @@ namespace LCAnomalyCore.Comp
         /// </summary>
         public ThingDef weaponExtracted;
 
+        /// <summary>只能通过镇压获得。每个游戏日一次，不受部门提取上限加成。</summary>
+        public bool weaponSuppressionOnly;
+
         /// <summary>
         /// XML：EGO装备
         /// </summary>
@@ -53,6 +56,12 @@ namespace LCAnomalyCore.Comp
         /// XML: EGO解锁所需观察等级
         /// </summary>
         public int unlockLevel = 2;
+
+        /// <summary>缺省沿用共用等级，兼容已有 XML 与第三方异想体。</summary>
+        public int weaponUnlockLevel = -1;
+        public int armorUnlockLevel = -1;
+        public int WeaponUnlockLevel => weaponUnlockLevel < 0 ? unlockLevel : weaponUnlockLevel;
+        public int ArmorUnlockLevel => armorUnlockLevel < 0 ? unlockLevel : armorUnlockLevel;
 
         #endregion XML字段
 

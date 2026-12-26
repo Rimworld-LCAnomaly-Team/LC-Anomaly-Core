@@ -17,5 +17,7 @@ namespace LCAnomalyCore.ModExtensions
         public float damageMultiplier = 1f;
         /// <summary>若为 true，则该武器攻击无视掩体、天气与精度惩罚，必定命中目标。</summary>
         public bool guaranteedHit = false;
+        public bool preventDepartmentHealing;
+        public bool requireAllVirtues;
     }
 }

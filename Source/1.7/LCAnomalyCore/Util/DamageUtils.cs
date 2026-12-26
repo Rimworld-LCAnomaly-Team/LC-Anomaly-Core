@@ -137,6 +137,8 @@ namespace LCAnomalyCore.Util
                 : (int)LCRiskLevel.ZAYIN;
             float resistance = 1f;
             int defenseLevel = entityDefenseLevel;
+            bool levelNeutral = dinfo.Weapon == null &&
+                dinfo.Instigator?.def.GetModExtension<FourColorTargetExtension>()?.ignoreOutgoingLevelDifference == true;
             if (victim is Pawn pawn && pawn.apparel != null)
             {
                 float bestFactor = float.MaxValue;
@@ -147,13 +149,15 @@ namespace LCAnomalyCore.Util
                         continue;
                     }
 
+                    float configured = apparelProfile.ResistanceFor(damageType);
+                    var authored = apparel.def.GetModExtension<FourColorApparelExtension>();
                     float effResistance = FourColorOverrides.ApplyApparelQuality(
-                        apparelProfile.ResistanceFor(damageType),
+                        authored?.WornResistance(pawn, damageType, configured) ?? configured,
                         apparel,
                         apparelProfile.isAuthoredEgo);
                     int candidateDefenseLevel = Mathf.Max(entityDefenseLevel, (int)apparelProfile.riskLevel);
                     float candidate = Mathf.Max(0f, effResistance)
-                        * GetDamageLevelFactor((int)attackLevel, candidateDefenseLevel);
+                        * (levelNeutral ? 1f : GetDamageLevelFactor((int)attackLevel, candidateDefenseLevel));
                     if (candidate < bestFactor)
                     {
                         bestFactor = candidate;
@@ -177,7 +181,7 @@ namespace LCAnomalyCore.Util
             }
 
             float globalScale = Mathf.Clamp(Setting_LCAnomalyCore_Main.Settings?.FourColorGlobalDamageScale ?? 1f, 0.25f, 3f);
-            float levelFactor = GetDamageLevelFactor((int)attackLevel, defenseLevel);
+            float levelFactor = levelNeutral ? 1f : GetDamageLevelFactor((int)attackLevel, defenseLevel);
             float setAttackFactor = EgoSetResonanceUtility.GetOutgoingDamageMultiplier(dinfo.Instigator as Pawn, dinfo.Weapon);
             float setDefenseFactor = EgoSetResonanceUtility.GetIncomingDamageFactor(victim as Pawn);
             float suppressionVulnFactor = 1f;
@@ -391,9 +395,8 @@ namespace LCAnomalyCore.Util
         public static float GetMaxMentalPoints(Pawn pawn)
         {
             CompPawnStatus status = pawn.TryGetComp<CompPawnStatus>();
-            if (status != null && status.Enabled)
-                return Mathf.Max(1f, status.GetPawnStatusLevel(EPawnStatus.Prudence).Status);
-            return 100f;
+            float cap = status?.Enabled == true ? status.GetStudyStatus(EPawnStatus.Prudence) : 100f;
+            return Mathf.Max(1f, cap + EgoGiftBonus.Total(pawn, false));
         }
 
         private static void StartPanic(Pawn pawn, Pawn instigator)
@@ -408,7 +411,7 @@ namespace LCAnomalyCore.Util
             {
                 Dictionary<EPawnStatus, int> values = Enum.GetValues(typeof(EPawnStatus))
                     .Cast<EPawnStatus>()
-                    .ToDictionary(x => x, x => status.GetPawnStatusLevel(x).Status);
+                    .ToDictionary(x => x, x => status.GetStudyStatus(x));
                 int maximum = values.Max(x => x.Value);
                 highestVirtue = values.Where(x => x.Value == maximum).Select(x => x.Key).RandomElement();
                 switch (highestVirtue)

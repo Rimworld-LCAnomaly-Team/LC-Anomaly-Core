@@ -10,6 +10,12 @@ namespace LCAnomalyCore.DamageWorker
     /// <summary>表示 <c>DamageWorker_FourColor</c> 类型。</summary>
     public class DamageWorker_FourColor : DamageWorker_AddInjury
     {
+        /// <summary>在实际命中时按抗性结算后的点数吸收伤害，不影响面板估算。</summary>
+        public static event System.Func<Pawn,DamageInfo,float,bool> AbsorbAdjustedHit;
+
+        /// <summary>仅在白伤实际扣除精神后通知，不对估算、吸收或镇压恐慌重复触发。</summary>
+        public static event System.Action<Pawn, float> OnWhiteDamageTaken;
+
         /// <inheritdoc />
         public override DamageResult Apply(DamageInfo dinfo, Thing victim)
         {
@@ -31,6 +37,16 @@ namespace LCAnomalyCore.DamageWorker
                 return new DamageResult();
             }
 
+            if (victim is Pawn target && AbsorbAdjustedHit is { } handlers)
+            {
+                foreach (var absorb in System.Delegate.EnumerateInvocationList(handlers))
+                    if (absorb(target,dinfo,adjustedAmount))
+                    {
+                        if (hitMap != null)
+                            DamageUtils.SpawnFourColorHitIndicator(extension.damageType,hitPos,hitMap,0f,0f);
+                        return new DamageResult();
+                    }
+            }
             dinfo.SetAmount(adjustedAmount);
 
             Pawn pawn = victim as Pawn;
@@ -72,7 +88,12 @@ namespace LCAnomalyCore.DamageWorker
         {
             DamageResult result = new DamageResult();
             if (pawn != null && !pawn.Dead)
+            {
+                bool healingPanic = pawn.InMentalState;
                 result.totalDamageDealt = DamageUtils.ApplyMentalDamage(pawn, dinfo.Amount, dinfo);
+                if (!healingPanic && result.totalDamageDealt > 0f && !pawn.Dead)
+                    OnWhiteDamageTaken?.Invoke(pawn, result.totalDamageDealt);
+            }
             return result;
         }
 

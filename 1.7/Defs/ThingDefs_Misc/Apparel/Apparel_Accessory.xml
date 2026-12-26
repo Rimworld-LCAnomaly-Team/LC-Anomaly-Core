@@ -23,6 +23,10 @@
       <defaultOutfitTags>
         <li>Soldier</li>
       </defaultOutfitTags>
+      <!-- FullHead supplies the shared graphic anchor. Gifts must not erase hair, eyes or beards. -->
+      <renderSkipFlags>
+        <li>None</li>
+      </renderSkipFlags>
       <useWornGraphicMask>false</useWornGraphicMask>
       <wearPerDay>0</wearPerDay>
       <canBeDesiredForIdeo>false</canBeDesiredForIdeo>

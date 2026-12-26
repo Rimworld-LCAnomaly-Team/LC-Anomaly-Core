@@ -12,11 +12,13 @@ public class ValidationComponent : GameComponent
 {
     private bool ran;
     private int frames;
+    private int repaints;
     private LiveStressSample liveSample;
     private LCAnomalyCore.UI.MainTabWindow_LCFacility guide;
 
     public override void GameComponentOnGUI()
     {
+        if (UnityEngine.Event.current?.type == UnityEngine.EventType.Repaint) repaints++;
         if (guide != null && Find.CurrentMap != null && Current.ProgramState == ProgramState.Playing)
             guide.DoWindowContents(new UnityEngine.Rect(0f, 0f, 1060f, 690f));
     }
@@ -25,7 +27,7 @@ public class ValidationComponent : GameComponent
     public override void LoadedGame()
     {
         base.LoadedGame();
-        if (Startup.Enabled && Environment.GetEnvironmentVariable("LC17_TEST_SUITE") == "Release")
+        if (Startup.Enabled && Environment.GetEnvironmentVariable("LC17_TEST_SUITE") is "Family" or "Release" or "Signals" or "Contact" or "Gifts" or "Duel" or "Continuity" or "Advent" or "AdventRecovery" or "AdventLive" or "AdventAftercare")
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
     }
 
@@ -75,12 +77,32 @@ public class ValidationComponent : GameComponent
         try
         {
             string suite = Environment.GetEnvironmentVariable("LC17_TEST_SUITE");
-            if (suite is "Release" or "Stress" or "Starter")
+            if (suite is "Release" or "Stress" or "Starter" or "Training" or "Signals" or "Contact" or "Gifts" or "Duel" or "Continuity" or "Advent" or "AdventRecovery" or "AdventLive" or "AdventAftercare")
             {
                 Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
                 bool loading = Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "load";
-                if (suite == "Starter")
-                    StarterValidation.Run(Find.CurrentMap, loading);
+                if (suite == "Contact")
+                    ContactValidation.Run(Find.CurrentMap, loading);
+                else if (suite == "Gifts")
+                    GiftValidation.Run(Find.CurrentMap, loading);
+                else if (suite == "Duel")
+                    DuelValidation.Run(Find.CurrentMap, loading);
+                else if (suite == "Continuity")
+                {
+                    if (!loading) EgoContinuityValidation.Prepare(Find.CurrentMap);
+                }
+                else if (suite == "AdventAftercare")
+                    AdventAftercareValidation.Run(Find.CurrentMap,loading);
+                else if (suite == "AdventLive")
+                    AdventLiveValidation.Run(Find.CurrentMap,loading);
+                else if (suite == "AdventRecovery")
+                    AdventRecoveryValidation.Run(Find.CurrentMap,loading);
+                else if (suite == "Advent")
+                    AdventValidation.Run(Find.CurrentMap,loading);
+                else if (suite == "Signals")
+                    SignalsValidation.Run(Find.CurrentMap,loading);
+                else if (suite is "Starter" or "Training")
+                    StarterValidation.Run(Find.CurrentMap, loading, suite == "Training");
                 else if (suite == "Stress")
                     FacilityStressValidation.Run(Find.CurrentMap, loading);
                 else
@@ -102,6 +124,7 @@ public class ValidationComponent : GameComponent
                     if (!loading) ArchiveValidation.Checkpoint(Find.CurrentMap,false);
                 }
                 if (!loading) GameDataSaveLoader.SaveGame("LC17_Validation");
+                if (suite == "Continuity") EgoContinuityValidation.Compare(Find.CurrentMap, loading);
                 string liveVariable = loading ? "LC17_STRESS_BREACH_LIVE_TICKS" : "LC17_STRESS_LIVE_TICKS";
                 if (suite == "Stress" &&
                     int.TryParse(Environment.GetEnvironmentVariable(liveVariable), out int liveTicks) && liveTicks > 0)
@@ -125,7 +148,7 @@ public class ValidationComponent : GameComponent
             {
                 var overlay = LCAnomalyCore.Singleton.LCCanvasSingleton.Instance;
                 if (overlay.ScreenDrawCount <= 0)
-                    throw new InvalidOperationException($"WarningOverlay did not render on screen UIRoot_Play (screenDraws={overlay.ScreenDrawCount}, windowDraws={overlay.WindowDrawCount}).");
+                    throw new InvalidOperationException($"WarningOverlay did not render on screen UIRoot_Play (screenDraws={overlay.ScreenDrawCount}, windowDraws={overlay.WindowDrawCount}, repaints={repaints}, active={overlay.IsActive}, waiting={LongEventHandler.ShouldWaitForEvent}, ui={Find.UIRoot?.GetType().Name}, screen={Verse.UI.screenWidth}x{Verse.UI.screenHeight}).");
                 Log.Message($"[LC17 Validation] WarningOverlay PASS; screenDraws={overlay.ScreenDrawCount}; windowDraws={overlay.WindowDrawCount}");
             }
             if (Environment.GetEnvironmentVariable("LC17_TEST_MODE") == "load")
@@ -167,6 +190,8 @@ public class ValidationComponent : GameComponent
             var renderCheck = new AnimationValidation();
             renderCheck.Check(testWorker);
             int maskedCount = 0;
+            int derivedCount = 0;
+            var isolatedPreviews = new List<Pawn>();
             foreach (var kind in DefDatabase<PawnKindDef>.AllDefsListForReading.Where(Startup.IsSeries).ToList())
             {
                 try
@@ -174,6 +199,12 @@ public class ValidationComponent : GameComponent
                     Pawn pawn = PawnGenerator.GeneratePawn(kind, LCContainmentUtility.AbnormalityFaction);
                     IntVec3 cell = CellFinder.RandomClosewalkCellNear(spawnCenter, map, 25);
                     GenSpawn.Spawn(pawn, cell, map);
+                    // These are uncontained portrait samples. The first live tick would release the
+                    // Archive and all three birds, letting forest enchantment interrupt unrelated
+                    // weapon tests. The actual encounter has its own Release checkpoint and reload.
+                    if (pawn.GetType().FullName == "LCAbnormalities.Archive.ArchivePawn" ||
+                        pawn.def.defName is "BigBird" or "JudgementBird" or "PunishingBird" or "LC_ApocalypseBird")
+                        isolatedPreviews.Add(pawn);
                     pawn.Drawer.renderer.EnsureGraphicsInitialized();
                     pawn.Drawer.renderer.RenderPawnAt(pawn.DrawPos);
                     renderCheck.Check(pawn);
@@ -189,7 +220,19 @@ public class ValidationComponent : GameComponent
                     }
                     pawn.GetGizmos().ToList();
                     var abnormality = pawn.GetComp<CompAbnormality>();
-                    if (abnormality != null)
+                    if (pawn.def.defName is "LC_CensoredChild" or "LC_SlimeChild" or "LC_BlackHeart" or
+                        "LC_SlimeLover" or "YangFish" or "LC_WorkerBee" or "LC_PrinceFriend" or "LC_Sapling" or
+                        "ApostleGuardian" or "ApostleScythe" or "ApostleWand" or "ApostleSpear")
+                    {
+                        // A combat-only form must have a risk class and escape handling,
+                        // but must never be available for work, PE production or extraction.
+                        if (abnormality?.AbnormalityCategory == null || abnormality.HoldingPlaformTargetComp == null ||
+                            abnormality.StudiableComp != null || abnormality.PeBoxComp != null ||
+                            pawn.GetComp<CompEgoExtractable>() != null || DefDatabase<ThingDef>.GetNamedSilentFail(pawn.def.defName+"Egg") != null)
+                            throw new InvalidOperationException("Invalid combat-only form " + pawn.def.defName);
+                        derivedCount++;
+                    }
+                    else if (abnormality != null)
                     {
                         if (abnormality.AbnormalityCategory == null || abnormality.HoldingPlaformTargetComp == null ||
                             abnormality.StudiableComp == null)
@@ -207,7 +250,12 @@ public class ValidationComponent : GameComponent
                 catch (Exception e) { Log.Error("[LC17 Validation] Pawn " + kind.defName + ": " + e); }
             }
             renderCheck.Finish();
-            Log.Message($"[LC17 Validation] MASK PASS; count={maskedCount}");
+            foreach (var sample in isolatedPreviews)
+                if (sample.Spawned) sample.Destroy();
+            int expectedDerived = DefDatabase<ThingDef>.GetNamedSilentFail("WhiteNight") == null ? 8 : 12;
+            if (DefDatabase<ThingDef>.GetNamedSilentFail("LC_PrinceFriend") != null && derivedCount != expectedDerived)
+                throw new InvalidOperationException("Missing Archive combat forms, found " + derivedCount);
+            Log.Message($"[LC17 Validation] MASK PASS; count={maskedCount}; derived={derivedCount}; isolatedPreviews={isolatedPreviews.Count}");
             foreach (var def in DefDatabase<ThingDef>.AllDefsListForReading.Where(Startup.IsSeries)
                 .Where(d => (d.category == ThingCategory.Item || d.category == ThingCategory.Building) &&
                     !typeof(Corpse).IsAssignableFrom(d.thingClass)).ToList())
@@ -230,6 +278,7 @@ public class ValidationComponent : GameComponent
             LCAnomalyCore.Singleton.LCCanvasSingleton.Instance.ShowWarningUI(MusicUtils.EWarningLevel.Third);
             for (int i = 0; i < 120; i++) Find.TickManager.DoSingleTick();
             GameplayValidation.PrepareJobReload(map);
+            GameplayValidation.CheckSavedFixturesBeforeWrite(map);
             GameDataSaveLoader.SaveGame("LC17_Validation");
             Log.Message("[LC17 Validation] MAP PASS; pawns=" + pawns + "; things=" + things);
         }

@@ -13,5 +13,7 @@ namespace LCAnomalyCore.ModExtensions
         public FourColorDamageType secondaryDamageType = FourColorDamageType.None;
         /// <summary>结构化的技能多段伤害清单。</summary>
         public List<FourColorAbilityDamageStage> stages;
+        /// <summary>多色或随机伤害的本地化说明，避免面板将其误标为单色。</summary>
+        public string damageTypeLabelKey;
     }
 }

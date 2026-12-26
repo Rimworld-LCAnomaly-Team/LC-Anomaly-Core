@@ -269,7 +269,9 @@ namespace LCAnomalyCore.Patch
                         highestApparelLevel = ap.riskLevel;
                     }
 
-                    float eff = Mathf.Max(0f, FourColorOverrides.ApplyApparelQuality(ap.ResistanceFor(damageType), apparel, ap.isAuthoredEgo));
+                    float configured = ap.ResistanceFor(damageType);
+                    float effective = apparel.def.GetModExtension<FourColorApparelExtension>()?.WornResistance(pawn, damageType, configured) ?? configured;
+                    float eff = Mathf.Max(0f, FourColorOverrides.ApplyApparelQuality(effective, apparel, ap.isAuthoredEgo));
                     float score = eff * DamageUtils.GetDamageLevelFactor((int)LCRiskLevel.ZAYIN, (int)ap.riskLevel);
                     if (score < bestScore)
                     {

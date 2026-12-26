@@ -305,12 +305,12 @@ namespace LCAnomalyCore.UI
                 Text.Anchor = TextAnchor.MiddleLeft;
                 string vLine1 = string.Format(
                     "{0}: {1} ({2})   |   {3}: {4} ({5})",
-                    "LC_WorkPreview_Virtue_Instinct".Translate(), st.GetPawnStatusELevel(EPawnStatus.Fortitude), st.GetPawnStatusLevel(EPawnStatus.Fortitude).Status,
-                    "LC_WorkPreview_Virtue_Insight".Translate(), st.GetPawnStatusELevel(EPawnStatus.Prudence), st.GetPawnStatusLevel(EPawnStatus.Prudence).Status);
+                    "LC_WorkPreview_Virtue_Instinct".Translate(), st.GetStudyLevel(EPawnStatus.Fortitude), st.GetStudyStatus(EPawnStatus.Fortitude),
+                    "LC_WorkPreview_Virtue_Insight".Translate(), st.GetStudyLevel(EPawnStatus.Prudence), st.GetStudyStatus(EPawnStatus.Prudence));
                 string vLine2 = string.Format(
                     "{0}: {1} ({2})   |   {3}: {4} ({5})",
-                    "LC_WorkPreview_Virtue_Attachment".Translate(), st.GetPawnStatusELevel(EPawnStatus.Temperance), st.GetPawnStatusLevel(EPawnStatus.Temperance).Status,
-                    "LC_WorkPreview_Virtue_Repression".Translate(), st.GetPawnStatusELevel(EPawnStatus.Justice), st.GetPawnStatusLevel(EPawnStatus.Justice).Status);
+                    "LC_WorkPreview_Virtue_Attachment".Translate(), st.GetStudyLevel(EPawnStatus.Temperance), st.GetStudyStatus(EPawnStatus.Temperance),
+                    "LC_WorkPreview_Virtue_Repression".Translate(), st.GetStudyLevel(EPawnStatus.Justice), st.GetStudyStatus(EPawnStatus.Justice));
 
                 GUI.color = new Color(0.88f, 0.91f, 0.95f);
                 Widgets.LabelFit(new Rect(virtueRect.x, virtueRect.y, virtueRect.width, virtueRect.height * 0.5f), vLine1);
@@ -389,7 +389,7 @@ namespace LCAnomalyCore.UI
                 GUI.DrawTexture(iconRect, iconTex, ScaleMode.ScaleToFit);
             }
 
-            string workLabel = ("TipDialogWorkType_" + workType).Translate().ToString();
+            string workLabel = abnormality?.WorkLabel(workType) ?? ("TipDialogWorkType_" + workType).Translate().ToString();
             string virtueLabel = GetVirtueDisplay(workType);
 
             float textX = iconRect.xMax + 10f;
@@ -613,7 +613,7 @@ namespace LCAnomalyCore.UI
                 return virtueName;
             }
 
-            return $"{virtueName} · Lv.{st.GetPawnStatusELevel(stat)} ({st.GetPawnStatusLevel(stat).Status})";
+            return $"{virtueName} · Lv.{st.GetStudyLevel(stat)} ({st.GetStudyStatus(stat)})";
         }
 
         private static Texture2D GetWorkTypeIcon(EAnomalyWorkType workType)

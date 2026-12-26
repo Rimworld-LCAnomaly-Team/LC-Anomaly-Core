@@ -152,6 +152,7 @@
     <Compile Include="ModExtensions\FourColorWeaponExtension.cs" />
     <Compile Include="ModExtensions\FourColorApparelExtension.cs" />
     <Compile Include="ModExtensions\FourColorTargetExtension.cs" />
+    <Compile Include="ModExtensions\EgoGiftBonus.cs" />
     <Compile Include="ModExtensions\FourColorAbilityDamageStage.cs" />
     <Compile Include="ModExtensions\FourColorAbilityDamageExtension.cs" />
     <Compile Include="Patch\PatchMain.cs" />
@@ -213,6 +214,7 @@
     <Compile Include="Patch\Patch_StatDrawEntry_Draw_FourColorIcons.cs" />
     <Compile Include="Patch\Patch_TickManager.cs" />
     <Compile Include="Patch\Patch_Thing_TakeDamage.cs" />
+    <Compile Include="Patch\Patch_GiftInjuryHealing.cs" />
     <Compile Include="Patch\Patch_Pawn_PreApplyDamage.cs" />
     <Compile Include="Patch\Patch_UIRoot_Play_UIRootOnGUI_WarningOverlay.cs" />
     <Compile Include="Patch\Patch_Window_InnerWindowOnGUI_WarningOverlay.cs" />

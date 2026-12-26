@@ -31,7 +31,8 @@ namespace LCAnomalyCore.UI
                 return false;
             }
 
-            if (Patch_RoomContainment.IsContainedInRoom(pawn))
+            if (Patch_RoomContainment.IsContainedInRoom(pawn)
+                || (pawn is LC_EntityBasePawn abnormality && abnormality.EntityComp?.HideBreachOverlay == true))
             {
                 return false;
             }

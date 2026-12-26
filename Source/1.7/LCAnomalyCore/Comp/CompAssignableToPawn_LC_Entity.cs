@@ -29,14 +29,16 @@ namespace LCAnomalyCore.Comp
                 }
 
                 //只有安排了异想体研究工作，且拥有脑叶员工属性，并且处于激活状态的小人，才能够出现在实体自动研究分配列表里
-                return parent.Map.mapPawns.FreeColonists.Where(x => x.workSettings.WorkIsActive(Defs.WorkTypeDefOf.AbnormalityStudy) && x.GetComp<CompPawnStatus>() != null && x.GetComp<CompPawnStatus>().Enabled);
+                return parent.Map.mapPawns.FreeColonists.Where(x => x.workSettings.WorkIsActive(Defs.WorkTypeDefOf.AbnormalityStudy) && x.GetComp<CompPawnStatus>() != null && x.GetComp<CompPawnStatus>().Enabled &&
+                    Jobs.WorkGiver_AbnormalityStudyInteract.RestrictionFor(x, (parent as IAbnormalityContainmentUnit)?.HeldPawn) == null);
             }
         }
 
         /// <inheritdoc />
         public override IEnumerable<Verse.Gizmo> CompGetGizmosExtra()
         {
-            if (parent is IAbnormalityContainmentUnit holdingUnit && holdingUnit.IsHoldingTool)
+            if (parent is IAbnormalityContainmentUnit holdingUnit && (holdingUnit.IsHoldingTool ||
+                holdingUnit.HeldPawn?.GetComp<CompAbnormality>()?.ReplacesStandardWork == true))
             {
                 yield break;
             }

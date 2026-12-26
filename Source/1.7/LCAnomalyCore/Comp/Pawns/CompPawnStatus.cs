@@ -1,5 +1,6 @@
 using LCAnomalyCore.Buildings;
 using LCAnomalyCore.Defs;
+using LCAnomalyCore.Interface;
 using LCAnomalyCore.Singleton;
 using LCAnomalyCore.Util;
 using System.Collections.Generic;
@@ -268,6 +269,23 @@ namespace LCAnomalyCore.Comp.Pawns
             else
                 return ref status_Justice;
         }
+
+        /// <summary>本次工作的临时属性修正。永久四维仍由 GetPawnStatusLevel 读写。</summary>
+        public int GetStudyStatusOffset(EPawnStatus stat)
+        {
+            var effects = (parent as Pawn)?.health?.hediffSet?.hediffs;
+            if (effects == null) return 0;
+            int bonus = 0;
+            foreach (var effect in effects)
+                if (effect is HediffWithComps { comps: { } comps })
+                    foreach (var comp in comps)
+                        if (comp is ILCPawnStudyModifier modifier)
+                            bonus += modifier.GetStudyStatusOffset(stat);
+            return bonus;
+        }
+
+        public int GetStudyStatus(EPawnStatus stat) => System.Math.Max(1, GetPawnStatusLevel(stat).Status + GetStudyStatusOffset(stat));
+        public EPawnLevel GetStudyLevel(EPawnStatus stat) => StudyUtil.CalculatePawnLevel(GetStudyStatus(stat));
 
         /// <summary>
         /// 获取员工属性等级枚举

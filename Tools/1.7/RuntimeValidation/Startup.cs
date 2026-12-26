@@ -58,6 +58,13 @@ public static class Startup
                     // A fixed small world avoids unrelated NPC-leader generation failures in the 1.7 beta.
                     var factions = DefDatabase<FactionDef>.AllDefsListForReading
                         .Where(f => f.requiredCountAtGameStart > 0 && (f.isPlayer || f.hidden)).ToList();
+                    // 1.7 requires both orbital factions. Creating their leaders during
+                    // FactionManager.PostLoadInit can query partially deserialized relatives.
+                    if (ModsConfig.OdysseyActive)
+                    {
+                        foreach (var orbital in new[] { FactionDefOf.TradersGuild, FactionDefOf.Salvagers })
+                            if (!factions.Contains(orbital)) factions.Add(orbital);
+                    }
                     Current.Game.World = WorldGenerator.GenerateWorld(0.05f, "LC-Standalone-1.7", OverallRainfall.Normal,
                         OverallTemperature.Normal, OverallPopulation.Normal, LandmarkDensity.Normal, factions);
                     Find.GameInitData.ChooseRandomStartingTile();

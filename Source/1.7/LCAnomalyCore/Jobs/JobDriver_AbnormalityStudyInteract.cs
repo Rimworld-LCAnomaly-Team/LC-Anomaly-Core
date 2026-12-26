@@ -30,6 +30,27 @@ namespace LCAnomalyCore.Jobs
         private bool respondingToMeltdown;
         private int durationTicks;
         private int intervalTicks;
+        private int temporaryTemperance;
+
+        // Only resize the remaining work on a temporary buff transition. Preserve completed boxes and
+        // the current fraction of the next box, including when the song starts during an existing job.
+        private void UpdateStudySpeed(CompPawnStatus status)
+        {
+            int bonus = status.GetStudyStatusOffset(EPawnStatus.Temperance);
+            if (bonus == temporaryTemperance || intervalTicks <= 0) return;
+            float baseline = 1f + status.GetPawnStatusLevel(EPawnStatus.Temperance).Status * .01f
+                + (StudyComp?.GetWorkSpeedOffset() ?? 0f);
+            float speed = pawn.GetStatValue(Defs.StatDefOf.LC_AbnormalityStudyRate);
+            int next = BoxInterval((baseline + bonus * .01f) * speed);
+            int progress = durationTicks % intervalTicks;
+            int adjusted = (int)((long)progress * next / intervalTicks);
+            int remaining = (ticksLeftThisToil + progress + 1) / intervalTicks;
+            if (remaining > 0)
+                ticksLeftThisToil = System.Math.Max(1, ticksLeftThisToil + (next - intervalTicks) * remaining + progress - adjusted);
+            durationTicks = durationTicks / intervalTicks * next + adjusted;
+            temporaryTemperance = bonus;
+            intervalTicks = next;
+        }
 
         /// <inheritdoc />
         public override bool PlayerInterruptable => playerInterruptable;
@@ -42,6 +63,9 @@ namespace LCAnomalyCore.Jobs
         public Thing ThingToStudy => Unit?.HeldPawn ?? base.TargetThingA;
 
         private CompAbnormalityStudiable StudyComp => ThingToStudy?.TryGetComp<CompAbnormalityStudiable>();
+
+        private int BoxInterval(float rate) =>
+            System.Math.Max(1, (int)((StudyComp?.Props.ticksPerBox ?? 300) / System.Math.Max(.01f, rate)));
 
         /// <inheritdoc />
         public override bool TryMakePreToilReservations(bool errorOnFailed)
@@ -70,7 +94,8 @@ namespace LCAnomalyCore.Jobs
             }
 
             this.FailOnDespawnedNullOrForbidden(TargetIndex.A);
-            this.FailOn(() => StudyComp?.CurrentlyStudiable(respondingToMeltdown) != true);
+            this.FailOn(() => StudyComp?.CurrentlyStudiable(respondingToMeltdown) != true
+                || WorkGiver_AbnormalityStudyInteract.RestrictionFor(pawn, ThingToStudy) != null);
             if (isRoomContainment)
             {
                 this.FailOn(() => !(ThingToStudy is Pawn rp) || rp != job.targetC.Thing || !rp.Spawned || rp.Dead || rp.Downed || rp.TryGetComp<CompAbnormalityHoldingPlatformTarget>()?.CurrentlyContainedInRoom != true);
@@ -100,7 +125,7 @@ namespace LCAnomalyCore.Jobs
                     float unlockRate = ThingToStudy.TryGetComp<CompAbnormalityStudiable>().GetWorkSpeedOffset();
                     float workSpeed = pawn.GetStatValue(Defs.StatDefOf.LC_AbnormalityStudyRate);
                     if (intervalTicks <= 0)
-                        intervalTicks = System.Math.Max(1, (int)(300 / ((1 + statusRate + unlockRate) * workSpeed)));
+                        intervalTicks = BoxInterval((1 + statusRate + unlockRate) * workSpeed);
                     numModified = intervalTicks * (comp.Props.amountProdueMax + 1);
                 }
             }
@@ -150,6 +175,7 @@ namespace LCAnomalyCore.Jobs
                 Unit?.Notify_Studying(pawn);
                 if (intervalTicks > 0)
                 {
+                    if (durationTicks == 0 || pawn.IsHashIntervalTick(60)) UpdateStudySpeed(compPawnStatus);
                     durationTicks++;
                     if (durationTicks % intervalTicks == 0)
                     {
@@ -293,6 +319,7 @@ namespace LCAnomalyCore.Jobs
             Scribe_Values.Look(ref respondingToMeltdown, "lcRespondingToMeltdown");
             Scribe_Values.Look(ref durationTicks, "lcStudyElapsed");
             Scribe_Values.Look(ref intervalTicks, "lcStudyInterval");
+            Scribe_Values.Look(ref temporaryTemperance, "lcStudyTemperance");
             if (Scribe.mode == LoadSaveMode.PostLoadInit && CurToilIndex == 1 && intervalTicks > 0)
             {
                 if (!studyStarted)

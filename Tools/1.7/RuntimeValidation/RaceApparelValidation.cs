@@ -12,10 +12,10 @@ internal static class RaceApparelValidation
 {
     private static readonly (string mod, string name, string race, string kind, string[] bodies, int suits, int accessories)[] Cases =
     {
-        ("miho.fortifiedoutremer", "Miho", "Alien_Miho", "Miho_Colonist", ["Female", "Thin"], 30, 2),
-        ("asel.monolynrace", "Monolyn", "MNRace", "Monolyn_WandererPlayer", ["Thin"], 30, 1),
-        ("ancot.kiirorace", "Kiiro", "Kiiro_Race", "Kiiro_Colonist", ["Female"], 30, 2),
-        ("ancot.milirarace", "Milira", "Milira_Race", "Milira_Colonist", ["Female"], 30, 1)
+        ("miho.fortifiedoutremer", "Miho", "Alien_Miho", "Miho_Colonist", ["Female", "Thin"], 62, 24),
+        ("asel.monolynrace", "Monolyn", "MNRace", "Monolyn_WandererPlayer", ["Thin"], 62, 23),
+        ("ancot.kiirorace", "Kiiro", "Kiiro_Race", "Kiiro_Colonist", ["Female"], 62, 4),
+        ("ancot.milirarace", "Milira", "Milira_Race", "Milira_Colonist", ["Female"], 62, 3)
     };
 
     public static void Run(Map map)
@@ -113,11 +113,26 @@ internal static class RaceApparelValidation
                     foreach (var entry in route.entries.OrderBy(e => e.apparelDefName))
                     {
                         var def = DefDatabase<ThingDef>.GetNamed(entry.apparelDefName);
-                        if (!RaceCompatibilityUtility.CanBypassHarWearRestriction(def, race) ||
+                        if (RaceCompatibilityUtility.CanBypassHarWearRestriction(def, race) != (route.allowWear && entry.allowWear) ||
                             canWear.Invoke(null, [def, race]) is not true)
                             throw new InvalidOperationException($"HAR wear permission missing: {race}/{def}.");
+                        // Review the pin and its actual backing garment in a single camera pass.
+                        bool pair = def.defName.StartsWith("Accessory_", StringComparison.Ordinal);
+                        if (pair)
+                        {
+                            string suit = def.defName[10..] switch
+                            {
+                                "DimensionalRefraction" => "Frequency176MHz",
+                                "Censored" => "ApocalypseBird",
+                                "SingingMachine" => "AllAroundHelper",
+                                var unit => unit
+                            };
+                            pawn.apparel.Wear((Apparel)ThingMaker.MakeThing(ThingDef.Named("Apparel_" + suit + "Suit")), false);
+                        }
                         var item = (Apparel)ThingMaker.MakeThing(def);
                         pawn.apparel.Wear(item, dropReplacedApparel: false);
+                        if (pair && pawn.apparel.WornApparel.Count != 2)
+                            throw new InvalidOperationException($"Gift replaced suit: {test.race}/{body}/{def}.");
                         CheckGraphic(pawn, item, entry, body);
                         if (entry.apparelDefName == "Apparel_MeatLanternSuit")
                         {
@@ -131,14 +146,24 @@ internal static class RaceApparelValidation
                             Log.Message($"[LC17 Validation] HAR FALLBACK; race={test.name}; body={body}; Hulk -> {fallback}");
                         }
                         Render(pawn, output, $"{test.name}_{body}_{def.defName}", render, frame);
-                        if (def.defName == "Apparel_ApocalypseBirdSuit")
+                        if (def.defName is "Apparel_ApocalypseBirdSuit" or "Apparel_WhiteNightSuit")
                         {
-                            var wing = (Apparel)ThingMaker.MakeThing(ThingDef.Named("Accessory_ApocalypseBird"));
+                            bool paradise=def.defName == "Apparel_WhiteNightSuit";
+                            var wing = (Apparel)ThingMaker.MakeThing(ThingDef.Named(paradise ? "Accessory_WhiteNight" : "Accessory_ApocalypseBird"));
                             pawn.apparel.Wear(wing, dropReplacedApparel: false);
                             if (!pawn.apparel.WornApparel.Contains(item) || !pawn.apparel.WornApparel.Contains(wing))
-                                throw new InvalidOperationException($"Twilight wing conflicts with suit for {test.race}.");
-                            Render(pawn, output, $"{test.name}_{body}_Twilight", render, frame);
+                                throw new InvalidOperationException($"{wing.def} conflicts with suit for {test.race}.");
+                            Render(pawn, output, $"{test.name}_{body}_"+(paradise?"WhiteNight":"Twilight"), render, frame);
                             outfits++;
+                            if (paradise)
+                            {
+                                var other=(Apparel)ThingMaker.MakeThing(ThingDef.Named("Accessory_ApocalypseBird"));
+                                pawn.apparel.Wear(other,dropReplacedApparel:false);
+                                if (pawn.apparel.WornApparel.Count!=3)
+                                    throw new InvalidOperationException($"Wings conflict on {test.race}.");
+                                Render(pawn,output,$"{test.name}_{body}_BothWings",render,frame);
+                                outfits++;
+                            }
                         }
                         pawn.apparel.DestroyAll();
                         outfits++;

@@ -46,6 +46,7 @@
   <LC_Codex_AttackTypeLine>Primary Attack: {0}  ·  Grade: {1}</LC_Codex_AttackTypeLine>
   <LC_Codex_CombatVitalsLine>Base Vitality Index: {0}  ·  Move Speed: {1}</LC_Codex_CombatVitalsLine>
 
+  <LC_Codex_EgoSuppression>Suppression reward {0}  ·  Once per day</LC_Codex_EgoSuppression>
   <LC_Codex_EgoWeaponSummary>Extracted: {0}  ·  Cost: {1} PE-Box  ·  Obs Lv.{2}</LC_Codex_EgoWeaponSummary>
   <LC_Codex_EgoArmorSummary>Extracted: {0}  ·  Cost: {1} PE-Box  ·  Obs Lv.{2}</LC_Codex_EgoArmorSummary>
   <LC_Codex_EgoGiftSummary>Gift Drop Chance: {0}  ·  Obs Lv.{1}</LC_Codex_EgoGiftSummary>

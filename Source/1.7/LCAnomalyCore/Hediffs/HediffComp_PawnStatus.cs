@@ -96,13 +96,13 @@ namespace LCAnomalyCore.Hediffs
             StatModifier smTemperance = new StatModifier()
             {
                 stat = StatDefOf.WorkSpeedGlobal,
-                value = 0.01f * PawnStatusComp.GetPawnStatusLevel(EPawnStatus.Temperance).Status
+                value = 0.01f * PawnStatusComp.GetStudyStatus(EPawnStatus.Temperance)
             };
 
             StatModifier smJustice_Move = new StatModifier()
             {
                 stat = StatDefOf.MoveSpeed,
-                value = 0.01f * PawnStatusComp.GetPawnStatusLevel(EPawnStatus.Justice).Status
+                value = 0.01f * PawnStatusComp.GetStudyStatus(EPawnStatus.Justice)
             };
 
             return new List<StatModifier> { smTemperance, smJustice_Move };
@@ -118,25 +118,25 @@ namespace LCAnomalyCore.Hediffs
             StatModifier smFortitude = new StatModifier()
             {
                 stat = StatDefOf.IncomingDamageFactor,
-                value = 1 - 0.005f * PawnStatusComp.GetPawnStatusLevel(EPawnStatus.Fortitude).Status
+                value = 1 - 0.005f * PawnStatusComp.GetStudyStatus(EPawnStatus.Fortitude)
             };
 
             StatModifier smPrudence = new StatModifier()
             {
                 stat = StatDefOf.MentalBreakThreshold,
-                value = 1 - 0.005f * PawnStatusComp.GetPawnStatusLevel(EPawnStatus.Prudence).Status
+                value = 1 - 0.005f * PawnStatusComp.GetStudyStatus(EPawnStatus.Prudence)
             };
 
             StatModifier smJustice_Melee = new StatModifier()
             {
                 stat = StatDefOf.MeleeCooldownFactor,
-                value = 1 - 0.005f * PawnStatusComp.GetPawnStatusLevel(EPawnStatus.Justice).Status
+                value = 1 - 0.005f * PawnStatusComp.GetStudyStatus(EPawnStatus.Justice)
             };
 
             StatModifier smJustice_Ranged = new StatModifier()
             {
                 stat = StatDefOf.RangedCooldownFactor,
-                value = 1 - 0.005f * PawnStatusComp.GetPawnStatusLevel(EPawnStatus.Justice).Status
+                value = 1 - 0.005f * PawnStatusComp.GetStudyStatus(EPawnStatus.Justice)
             };
 
             return new List<StatModifier> { smFortitude, smPrudence, smJustice_Melee, smJustice_Ranged };

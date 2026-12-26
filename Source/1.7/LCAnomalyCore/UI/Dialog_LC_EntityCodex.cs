@@ -1085,7 +1085,9 @@ namespace LCAnomalyCore.UI
                 int extracted = hasSaved ? saved.ExtractedEgoWeaponAmount : 0;
                 DrawEgoGearRow(width, ref y, egoProps.weaponExtracted,
                     hasBasic || extracted > 0,
-                    "LC_Codex_EgoWeaponSummary".Translate($"{extracted}/{egoProps.amountMaxWeapon}", egoProps.weaponExtractedNeed, egoProps.unlockLevel));
+                    egoProps.weaponSuppressionOnly
+                        ? "LC_Codex_EgoSuppression".Translate($"{extracted}/{egoProps.amountMaxWeapon}")
+                        : "LC_Codex_EgoWeaponSummary".Translate($"{extracted}/{egoProps.amountMaxWeapon}", egoProps.weaponExtractedNeed, egoProps.WeaponUnlockLevel));
             }
 
             if (egoProps?.armorExtracted != null)
@@ -1093,7 +1095,7 @@ namespace LCAnomalyCore.UI
                 int extracted = hasSaved ? saved.ExtractedEgoArmorAmount : 0;
                 DrawEgoGearRow(width, ref y, egoProps.armorExtracted,
                     hasBasic || extracted > 0,
-                    "LC_Codex_EgoArmorSummary".Translate($"{extracted}/{egoProps.amountMaxArmor}", egoProps.armorExtractedNeed, egoProps.unlockLevel));
+                    "LC_Codex_EgoArmorSummary".Translate($"{extracted}/{egoProps.amountMaxArmor}", egoProps.armorExtractedNeed, egoProps.ArmorUnlockLevel));
             }
 
             if (accProps?.accessoryDef != null)

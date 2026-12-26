@@ -34,7 +34,7 @@ namespace LCAnomalyCore.Patch
                 && ___pawn.GetStatValue(StatDefOf.MoveSpeed) > 0.01f;
 
             Job job = null;
-            if (terminal.IsStudySessionActive)
+            if (terminal.IsStudySessionActive || ___pawn.TryGetComp<CompAbnormality>()?.OnContainmentExcursion == true)
             {
                 job = JobMaker.MakeJob(RimWorld.JobDefOf.Wait, 60);
             }

@@ -21,13 +21,18 @@ internal static class StarterValidation
         if (!ok) throw new InvalidOperationException("[LC17 Starter] " + reason);
     }
 
-    internal static void Run(Map map, bool loading)
+    internal static void Run(Map map, bool loading, bool training = false)
     {
         Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
         Prefs.DevMode = false;
         DebugSettings.godMode = false;
         Check(!ModsConfig.AnomalyActive && !Prefs.DevMode && !DebugSettings.godMode, "expected BaseGame without cheats");
-        if (!loading) Start(map);
+        if (!loading) Start(map, training);
+        if (training)
+        {
+            if (loading) TrainingValidation.Reload(map);
+            return;
+        }
         Verify(map, loading);
         if (loading)
         {
@@ -36,7 +41,7 @@ internal static class StarterValidation
         }
     }
 
-    private static void Start(Map map)
+    private static void Start(Map map, bool training)
     {
         foreach (string name in Projects)
             Find.ResearchManager.FinishProject(DefDatabase<ResearchProjectDef>.GetNamed(name), false, null, false);
@@ -72,6 +77,11 @@ internal static class StarterValidation
         worker.workSettings.SetPriority(DefDatabase<WorkTypeDef>.GetNamed("AbnormalityStudy"), 1);
         int start = Find.TickManager.TicksGame;
         Check(draw.IsFreeForTier(LCExtractionTier.Standard) && draw.TotalExtractions == 0, "missing charter");
+        if (training)
+        {
+            TrainingValidation.Start(map, room, well, worker);
+            return;
+        }
         int seed = OneSinSeed(map);
         Rand.PushState(seed);
         try { Check(draw.TryBeginExtraction(LCExtractionTier.Standard, out reason), "first draw: " + reason); }
@@ -101,7 +111,7 @@ internal static class StarterValidation
         int cost = ego.GetExtractPeBoxCost(EGO_TYPE.Armor);
         int jobs = 0, skipped = 0;
         study.SetStudyEnabled(true);
-        while (abn.StudyUnlocksComp.Progress < ego.Props.unlockLevel || abn.PeBoxComp.CurAmountIndiPebox < cost)
+        while (abn.StudyUnlocksComp.Progress < ego.Props.ArmorUnlockLevel || abn.PeBoxComp.CurAmountIndiPebox < cost)
         {
             Check(++jobs <= 30, "no affordable E.G.O after 30 jobs");
             int wait = Math.Max(0, study.TicksTilNextStudy);
@@ -231,7 +241,7 @@ internal static class StarterValidation
         return result;
     }
 
-    private static void RunJob(Pawn worker, Thing target, string giverName)
+    internal static void RunJob(Pawn worker, Thing target, string giverName)
     {
         var giver = (WorkGiver_Scanner)DefDatabase<WorkGiverDef>.GetNamed(giverName).Worker;
         Check(!giver.ShouldSkip(worker, true) && giver.HasJobOnThing(worker, target, true),
@@ -269,7 +279,7 @@ internal static class StarterValidation
         int progress = abn.StudyUnlocksComp.Progress;
         int pe = abn.PeBoxComp.CurAmountIndiPebox;
         Check(armor.Spawned && ego.CurAmountArmor == 1 && ego.CurAmountWeapon == 0
-            && progress >= ego.Props.unlockLevel, "E.G.O or observation mismatch");
+            && progress >= ego.Props.ArmorUnlockLevel, "E.G.O or observation mismatch");
         void Track(Thing obj, string key)
         {
             if (loading) Check(ValidationComponent.IsSaved(obj, key), "reload mismatch: " + key);

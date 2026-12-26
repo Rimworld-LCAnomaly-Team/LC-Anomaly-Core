@@ -30,6 +30,9 @@ namespace LCAnomalyCore.GameComponent
 
         private int extractedEgoWeaponAmount = 0;
 
+        // 0 兼容没有镇压日期的旧存档，也允许第一天首次发奖。
+        public int lastSuppressionDayPlusOne;
+
         /// <summary>
         /// 已提取EGO护甲数量
         /// </summary>
@@ -93,6 +96,7 @@ namespace LCAnomalyCore.GameComponent
         /// <summary>执行 <c>ExposeData</c> 定义的操作。</summary>
         public void ExposeData()
         {
+            Scribe_Values.Look(ref lastSuppressionDayPlusOne, "lastSuppressionDayPlusOne");
             Scribe_Values.Look(ref extractedEgoWeaponAmount, "extractedEgoWeaponAmount", 0);
             Scribe_Values.Look(ref extractedEgoArmorAmount, "extractedEgoArmorAmount", 0);
             Scribe_Values.Look(ref indiPeBoxAmount, "indiPeBoxAmount", 0);

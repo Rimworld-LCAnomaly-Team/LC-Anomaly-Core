@@ -358,7 +358,13 @@ internal static class BlackForestValidation
         Log.Message("[LC17 Validation] TWILIGHT PASS; delayed strikes, save/load, disarm and range");
 
         int ticks = 0;
-        while (gate.Spawned && ticks++ < 2500) Find.TickManager.DoSingleTick();
+        while (gate.Spawned && ticks++ < 2500)
+        {
+            // This loop runs inside one frame. Flush pending paths at each gathering
+            // interval just as normal game frames would, without moving the birds.
+            Find.TickManager.DoSingleTick();
+            if (ticks % 30 == 0) GameplayValidation.FinishPendingPaths(map);
+        }
         GameplayValidation.FinishPendingPaths(map);
         if (gate.Spawned)
             foreach (var bird in Birds)

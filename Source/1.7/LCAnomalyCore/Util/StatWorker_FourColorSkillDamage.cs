@@ -36,11 +36,23 @@ namespace LCAnomalyCore.Util
         {
             if (FourColorSkillDamageUtility.TryResolveSkillInfo(optionalReq, out FourColorSkillDamageUtility.ResolvedSkillInfo info))
             {
-                string rangeText = FourColorDisplayHelper.FormatDamageRange(info.totalMin, info.totalMax, info.isPercent);
-                return FourColorDisplayHelper.FormatColoredDamageValue(rangeText, info.primaryType);
+                string rangeText = Total(info);
+                return info.damageTypeLabelKey.NullOrEmpty()
+                    ? FourColorDisplayHelper.FormatColoredDamageValue(rangeText, info.primaryType) : rangeText;
             }
 
             return ValueToString(value, finalized, numberSense);
+        }
+
+        private static string Total(FourColorSkillDamageUtility.ResolvedSkillInfo info)
+        {
+            // 苍白伤害按百分比结算，不能和固定点数直接求和。
+            if (!info.isPercent || info.stages.All(stage => stage.isPercent))
+                return FourColorDisplayHelper.FormatDamageRange(info.totalMin, info.totalMax, info.isPercent);
+            return string.Join(" + ", info.stages.GroupBy(stage => stage.isPercent)
+                .Select(group => FourColorDisplayHelper.FormatDamageRange(
+                    group.Sum(stage => stage.min * stage.hitCount),
+                    group.Sum(stage => stage.max * stage.hitCount), group.Key)));
         }
 
         public override string ValueToString(float val, bool finalized, ToStringNumberSense numberSense = ToStringNumberSense.Absolute)
@@ -62,6 +74,7 @@ namespace LCAnomalyCore.Util
             string typeText = info.secondaryType != FourColorDamageType.None && info.secondaryType != info.primaryType
                 ? $"{FourColorDisplayHelper.FormatDamageType(info.primaryType)} / {FourColorDisplayHelper.FormatDamageType(info.secondaryType)}"
                 : FourColorDisplayHelper.FormatDamageType(info.primaryType);
+            if (!info.damageTypeLabelKey.NullOrEmpty()) typeText = info.damageTypeLabelKey.Translate();
             sb.AppendLine("LC_Stat_WeaponDamageType".Translate(typeText));
 
             float cdSecs = ab.cooldownTicksRange.max / 60f;
@@ -98,8 +111,7 @@ namespace LCAnomalyCore.Util
         {
             if (FourColorSkillDamageUtility.TryResolveSkillInfo(req, out FourColorSkillDamageUtility.ResolvedSkillInfo info))
             {
-                return "LC_Stat_FinalSkillDamage".Translate(
-                    FourColorDisplayHelper.FormatDamageRange(info.totalMin, info.totalMax, info.isPercent));
+                return "LC_Stat_FinalSkillDamage".Translate(Total(info));
             }
 
             return "LC_Stat_FinalSkillDamage".Translate(FourColorDisplayHelper.FormatDamageNumber(finalVal));

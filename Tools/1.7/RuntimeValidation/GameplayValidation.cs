@@ -237,7 +237,7 @@ public static class GameplayValidation
             Thing returnedEgg = map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed(name + "Egg"))
                 .FirstOrDefault(t => !eggsBefore.Contains(t));
             if (returnedEgg == null) throw new InvalidOperationException("Death did not produce an egg: " + name);
-            ValidationComponent.Remember(returnedEgg);
+            KeepReturnedEggForReload(returnedEgg);
             CleanupTestContainmentTerminal(platform);
             Log.Message("[LC17 Validation] GAMEPLAY PASS; " + name + "; capture/work/PeBox/EGO/release/death/egg");
         }
@@ -659,7 +659,7 @@ public static class GameplayValidation
             .FirstOrDefault(t => !portraitBefore.Contains(t));
         if (returnedPortraitEgg == null)
             throw new InvalidOperationException("PortraitOfAnotherWorld did not revert to a new egg after leaving containment room.");
-        ValidationComponent.Remember(returnedPortraitEgg);
+        KeepReturnedEggForReload(returnedPortraitEgg);
 
         // SevenSin Entities: active check, extract list, Codex, four-color weapons & race resistances
         if (!ExpansionActive.SevenSinEntityActive)
@@ -2280,7 +2280,7 @@ public static class GameplayValidation
         return best.IsValid ? best : FindSafePawnCell(map, map.Center);
     }
 
-    internal static Pawn SpawnValidationColonist(Map map, IntVec3 near)
+    internal static Pawn SpawnValidationColonist(Map map, IntVec3 near, bool healthy = false)
     {
         Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(
             PawnKindDefOf.Colonist,
@@ -2292,7 +2292,10 @@ public static class GameplayValidation
             forceBaselinerChance: 1f,
             allowDowned: false,
             allowAddictions: false,
-            validatorPreGear: c => c.story?.traits == null || !c.story.traits.allTraits.Any(t => t.def.defName == "Wimp")));
+            validatorPreGear: c => c.story?.traits == null || !c.story.traits.allTraits.Any(t => t.def.defName == "Wimp"),
+            // An old scar is an injury for the HP tally but cannot be healed by a tool.
+            validatorPostGear: c => !healthy || (c.health.summaryHealth.SummaryHealthPercent >= .99999f &&
+                !c.health.hediffSet.hediffs.Any(h => h is Hediff_Injury or Hediff_MissingPart))));
         GenSpawn.Spawn(p, FindSafePawnCell(map, near), map);
         return p;
     }
@@ -2508,6 +2511,14 @@ public static class GameplayValidation
         {
             throw new InvalidOperationException("Enraged PunishingBird did not expose 0.1 dynamic resistance.");
         }
+        // Legacy saves could put an escaped abnormality on the sleep cloud.
+        var legacySleep=DefDatabase<HediffDef>.GetNamed("LC_VoidDreamSleep", true);
+        pb.health.AddHediff(HediffMaker.MakeHediff(legacySleep,pb));
+        if (map.listerThings.ThingsOfDef(ThingDef.Named("LC_VoidDreamSleepAuraFX")).Any(t=>
+            t.GetType().GetProperty("TargetSleeper")?.GetValue(t)==pb))
+            throw new InvalidOperationException("Sleep aura attached to an abnormality");
+        Find.TickManager.DoSingleTick();
+        if (pb.health.hediffSet.HasHediff(legacySleep)) throw new InvalidOperationException("Legacy abnormality sleep persisted");
         pbAbn.GetType().GetMethod("ReturnQuietlyToEgg", BindingFlags.Public | BindingFlags.Instance).Invoke(pbAbn, null);
         if (!map.listerThings.ThingsOfDef(DefDatabase<ThingDef>.GetNamed("PunishingBirdEgg", true))
             .Any(t => !birdBefore.Contains(t)))
@@ -3286,6 +3297,16 @@ public static class GameplayValidation
             return FindSafePawnCell(map, origin + new IntVec3(6, 0, 0));
         }
 
+        // A dead target legitimately cancels a warmup. Record what hit each dummy, including
+        // delayed effects of earlier shots, so a cancellation is distinguishable from a lost clip.
+        var shots = new Dictionary<Pawn, List<string>>();
+        void RecordHit(Pawn target, ref DamageInfo damage)
+        {
+            if (!shots.TryGetValue(target, out var history)) return;
+            if (history.Count == 10) history.RemoveAt(0);
+            history.Add($"{Find.TickManager.TicksGame}:{damage.Def?.defName}/{damage.Amount:F1} from {damage.Instigator?.ThingID} with {damage.Weapon?.defName}");
+        }
+        string History(Pawn target) => shots.TryGetValue(target, out var hits) ? string.Join(" | ", hits) : "none";
         Pawn SpawnHostileDummy(IntVec3 cell)
         {
             // 整组动画验证远超 1000 tick。每个新目标都要与前面测试残留的敌人隔离。
@@ -3294,6 +3315,7 @@ public static class GameplayValidation
                 canGeneratePawnRelations: false, fixedBiologicalAge: 15f, allowDowned: false,
                 validatorPreGear: animal => animal.health.summaryHealth.SummaryHealthPercent >= 0.99f));
             GenSpawn.Spawn(p, cell, map);
+            shots[p] = new List<string>();
             p.mindState.mentalStateHandler.TryStartMentalState(MentalStateDefOf.ManhunterPermanent, forced: true);
             // 后续数次瞄准和弹体飞行期间也要保持站位，避免目标进入贴身距离触发近战。
             p.stances?.stunner?.StunFor(1800, wielder, addBattleLog: false);
@@ -3386,9 +3408,18 @@ public static class GameplayValidation
             int hediffsBefore = target.health?.hediffSet?.hediffs?.Count ?? 0;
             int missingBefore = target.health?.hediffSet?.hediffs?.Count(h => h is Hediff_MissingPart) ?? 0;
 
+            var transitions = new List<string>();
+            string lastState = null;
             for (int tick = 0; tick < maxTicks; tick++)
             {
                 Find.TickManager.DoSingleTick();
+                if (!sawExec && transitions.Count < 10)
+                {
+                    EgoWeaponAnimationManager.TryGetActive(wielder, out var current);
+                    string state = $"{wielder.CurJobDef}/{wielder.stances?.curStance?.GetType().Name}/{current?.ClipId} caster={wielder.Position},target={target.PositionHeld},alive={target.Spawned && !target.Dead},down={target.Downed},stunned={wielder.stances?.stunner?.Stunned}";
+                    if (state != lastState) transitions.Add($"{tick}={state}");
+                    lastState = state;
+                }
 
                 if (!sawWarmup && EgoWeaponAnimationManager.IsPlaying(wielder, expectedWarmupClip))
                     sawWarmup = true;
@@ -3441,7 +3472,7 @@ public static class GameplayValidation
             if (!sawWarmup)
                 throw new InvalidOperationException($"Expected warmup animation '{expectedWarmupClip}' did not start on {wielder.equipment?.Primary?.def?.defName}.");
             if (!sawExec)
-                throw new InvalidOperationException($"Expected execution animation '{expectedExecClip}' did not start on {wielder.equipment?.Primary?.def?.defName}.");
+                throw new InvalidOperationException($"Expected execution animation '{expectedExecClip}' did not start on {wielder.equipment?.Primary?.def?.defName}. {string.Join(" -> ", transitions)} hits={History(target)}");
             if (!animClearedAfterExec || EgoWeaponAnimationManager.IsPlaying(wielder) || HasActiveSkillRunners())
             {
                 EgoWeaponAnimationManager.TryGetActive(wielder, out var active);
@@ -3579,7 +3610,7 @@ public static class GameplayValidation
                     $"{weapon.def.defName} normal ranged shot did not trigger '{expectedShotClip}' " +
                     $"(verb={shotVerb.GetType().Name}, stance={stanceName}, clip={activeClip}, canHit={canHit}, " +
                     $"kind={targetDummy?.kindDef}, followUp={followUp}, diedAt={diedAt}, casterDown={wielder.Downed}, targetDead={targetDummy?.Dead}, targetDown={targetDummy?.Downed}, " +
-                    $"dist={(targetDummy != null ? wielder.Position.DistanceTo(targetDummy.Position) : -1f):F1}).");
+                    $"dist={(targetDummy != null ? wielder.Position.DistanceTo(targetDummy.Position) : -1f):F1}, hits={History(targetDummy)}).");
             }
         }
 
@@ -3607,6 +3638,7 @@ public static class GameplayValidation
         Pawn laRangedTarget = null;
         Pawn laSkillTarget = null;
         Pawn currentDummy = null;
+        Patch_Thing_TakeDamage.OnIncomingDamage += RecordHit;
         try
         {
             // 1. Crimson Scar: normal melee & ranged shots + close-range combo + mid-range combo
@@ -4134,6 +4166,7 @@ public static class GameplayValidation
         }
         finally
         {
+            Patch_Thing_TakeDamage.OnIncomingDamage -= RecordHit;
             CleanupPawn(wielder);
             CleanupPawn(csNormalMeleeTarget);
             CleanupPawn(csNormalRangedTarget);
@@ -5394,9 +5427,17 @@ public static class GameplayValidation
         CompAbnormality cosAbn = cosBreached.GetComp<CompAbnormality>();
         cosAbn.Notify_Escaped();
         MethodInfo cosTickBreached = cosAbn.GetType().GetMethod("TickBreached", BindingFlags.Public | BindingFlags.Instance);
+        var cosmosAudio = HarmonyLib.Traverse.Create(cosAbn);
+        var transformVoice = SoundValidation.Held(cosmosAudio, "voice", "LC_Cosmos_Default");
         for (int i = 0; i < 150; i++) cosTickBreached.Invoke(cosAbn, null);
+        SoundValidation.Held(cosmosAudio, "voice", null);
+        if (!transformVoice.Ended) throw new InvalidOperationException("Transform sound did not end.");
 
-        Pawn songVictim = SpawnValidationColonist(map, FindSafePawnCell(map, cosCell));
+        // SpawnValidationColonist already searches within 4 cells. Nesting two searches
+        // can place the intended target beyond the 7.5-cell pulse before the test starts.
+        Pawn songVictim = SpawnValidationColonist(map, cosBreached.Position);
+        if (!songVictim.Position.InHorDistOf(cosBreached.Position, 7.5f))
+            throw new InvalidOperationException($"Cosmic song test placement failed: {cosBreached.Position} -> {songVictim.Position}.");
         songVictim.apparel?.DestroyAll();
         object[] singArgs = { 0 };
         bool singStarted = (bool)cosAbn.GetType().GetMethod("TryStartSing", BindingFlags.Public | BindingFlags.Instance).Invoke(cosAbn, singArgs);
@@ -5408,8 +5449,15 @@ public static class GameplayValidation
         Hediff songMental = songVictim.health.hediffSet.GetFirstHediffOfDef(LCAnomalyCore.Defs.HediffDefOf.LC_MentalDamage);
         if (songMental == null || songMental.Severity <= 0f)
         {
-            throw new InvalidOperationException("FragmentOfTheUniverse cosmic song failed to deal AoE White mental damage.");
+            throw new InvalidOperationException($"FragmentOfTheUniverse cosmic song failed to deal AoE White mental damage at {cosBreached.Position} -> {songVictim.Position}.");
         }
+        var singing = SoundValidation.Held(cosmosAudio, "voice", "LC_Cosmos_Sing");
+        for (int i = 0; i < 90; i++) cosTickBreached.Invoke(cosAbn, null);
+        if (SoundValidation.Held(cosmosAudio, "voice", "LC_Cosmos_Sing") != singing)
+            throw new InvalidOperationException("Cosmic song restarted on pulse.");
+        for (int i = 0; i < 60; i++) cosTickBreached.Invoke(cosAbn, null);
+        SoundValidation.Held(cosmosAudio, "voice", null);
+        if (!singing.Ended) throw new InvalidOperationException("Cosmic song did not end.");
         if (songVictim.Spawned) songVictim.DeSpawn();
         if (!songVictim.Destroyed) songVictim.Destroy();
         if (cosBreached.Spawned) cosBreached.DeSpawn();
@@ -5524,13 +5572,14 @@ public static class GameplayValidation
         }
     }
 
-    private static CellRect FindClearRoomRect(Map map, int size)
+    private static CellRect FindClearRoomRect(Map map, int size, int avoidCenter)
     {
         for (int x = 12; x < map.Size.x - 12 - size; x += 2)
         {
             for (int z = 12; z < map.Size.z - 12 - size; z += 2)
             {
                 CellRect rect = new CellRect(x, z, size, size);
+                if (avoidCenter > 0 && rect.CenterCell.InHorDistOf(map.Center, avoidCenter)) continue;
                 bool ok = true;
                 foreach (IntVec3 c in rect.ExpandedBy(1).Cells)
                 {
@@ -5555,6 +5604,7 @@ public static class GameplayValidation
             for (int z = 12; z < map.Size.z - 12 - size; z += 2)
             {
                 CellRect rect = new CellRect(x, z, size, size);
+                if (avoidCenter > 0 && rect.CenterCell.InHorDistOf(map.Center, avoidCenter)) continue;
                 bool ok = true;
                 foreach (IntVec3 c in rect.ExpandedBy(1).Cells)
                 {
@@ -5627,10 +5677,10 @@ public static class GameplayValidation
         }
     }
 
-    private static Room BuildTestContainmentRoom(Map map, out CellRect roomRect, out Building_LCContainmentDoor door)
+    private static Room BuildTestContainmentRoom(Map map, out CellRect roomRect, out Building_LCContainmentDoor door, int avoidCenter = 0)
     {
         FinishPendingPaths(map);
-        roomRect = FindClearRoomRect(map, 5);
+        roomRect = FindClearRoomRect(map, 5, avoidCenter);
         ThingDef wallDef = DefDatabase<ThingDef>.GetNamed("LC_ContainmentWall", true);
         ThingDef doorDef = DefDatabase<ThingDef>.GetNamed("LC_ContainmentDoor", true);
         IntVec3 doorCell = new IntVec3(roomRect.CenterCell.x, 0, roomRect.minZ);
@@ -5728,7 +5778,8 @@ public static class GameplayValidation
         ThingDef terminalDef = DefDatabase<ThingDef>.GetNamed("LC_ContainmentTerminal", true);
 
         // 1) Enclosed room + LC_ContainmentDoor + RoomRoleDef + duplicate terminal guard + static abnormality (OneSin)
-        Room room1 = BuildTestContainmentRoom(map, out CellRect rect1, out Building_LCContainmentDoor door1);
+        // This room must survive the later combat exercises around the map center.
+        Room room1 = BuildTestContainmentRoom(map, out CellRect rect1, out Building_LCContainmentDoor door1, avoidCenter: 30);
         IntVec3 term1Pos = new IntVec3(rect1.minX + 1, 0, rect1.maxZ - 1);
         var terminal1 = (Building_AbnormalityContainmentTerminal)ThingMaker.MakeThing(terminalDef);
         terminal1.SetFaction(Faction.OfPlayer);
@@ -6380,6 +6431,32 @@ public static class GameplayValidation
         Find.TickManager.DoSingleTick();
 
         Log.Message("[LC17 Validation] GAMEPLAY PASS; RoomContainment; door/role/static_OneSin/study_PeBox/stationary_PunishingBird/WellCheers/LittleRed_recall/Portrait_tool");
+    }
+
+    private static void KeepReturnedEggForReload(Thing egg)
+    {
+        // Test rooms reuse the same cleared footprints. Move the actual returned
+        // item outside the construction area before building the next chamber.
+        Map map = egg.Map;
+        ValidationComponent.Remember(egg);
+        IntVec3 shelf = map.AllCells.First(c => c.DistanceToEdge(map) is >= 4 and <= 9 &&
+            !c.Fogged(map) && c.Standable(map) && c.GetThingList(map).Count == 0);
+        egg.DeSpawn();
+        GenSpawn.Spawn(egg, shelf, map);
+        if (!egg.Spawned || !ValidationComponent.IsSaved(egg))
+            throw new InvalidOperationException("Failed to preserve returned " + egg.def.defName);
+    }
+
+    internal static void CheckSavedFixturesBeforeWrite(Map map)
+    {
+        var chamber = map.listerBuildings.AllBuildingsColonistOfClass<Building_AbnormalityContainmentTerminal>()
+            .FirstOrDefault(t => t.HeldPawn?.def?.defName == "OneSin" && ValidationComponent.IsSaved(t.HeldPawn));
+        if (chamber == null || !chamber.IsRoomValidForContainment(out _) ||
+            !Patch_RoomContainment.IsContainedInRoom(chamber.HeldPawn))
+            throw new InvalidOperationException("OneSin test chamber or binding was lost before writing the save.");
+        foreach (var name in new[] { "OneSin", "Laetitia", "MeatLantern", "BurrowingHeaven", "PortraitOfAnotherWorld" })
+            if (!map.listerThings.ThingsOfDef(ThingDef.Named(name + "Egg")).Any(t => ValidationComponent.IsSaved(t)))
+                throw new InvalidOperationException("Returned egg missing before writing the save: " + name);
     }
 
     private static void ValidateRoomContainmentAfterLoad(Map map)

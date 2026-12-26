@@ -19,6 +19,17 @@ namespace LCAnomalyCore.Patch
         /// <summary>任意单位死亡后触发（供大鸟死亡计数等跨实体规则监听）。</summary>
         public static event Action<Pawn, DamageInfo?> OnAnyPawnKilled;
 
+        /// <summary>有明确免死阶段的单位可接管直接处决。未死亡时不发出死亡事件。</summary>
+        public static event Func<Pawn, bool> InterceptKill;
+
+        private static bool Prefix(Pawn __instance)
+        {
+            if (!__instance.Dead && InterceptKill is { } checks)
+                foreach (var check in Delegate.EnumerateInvocationList(checks))
+                    if (check(__instance)) return false;
+            return true;
+        }
+
         /// <summary>
         /// Postfix
         /// </summary>
@@ -27,7 +38,7 @@ namespace LCAnomalyCore.Patch
         /// <param name="exactCulprit">?</param>
         private static void Postfix(Pawn __instance, DamageInfo? dinfo, Hediff exactCulprit = null)
         {
-            //Log.Warning("Patch_Pawn.Kill 注入成功");
+            if (!__instance.Dead) return;
 
             PatchPawnUtils.CalculateWarningPoints(__instance);
             OnAnyPawnKilled?.Invoke(__instance, dinfo);

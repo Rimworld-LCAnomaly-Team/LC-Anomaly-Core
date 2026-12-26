@@ -706,8 +706,8 @@ namespace LCAnomalyCore.UI
             Text.Font = GameFont.Tiny;
             Text.Anchor = TextAnchor.MiddleLeft;
             GUI.color = color;
-            EPawnLevel lvl = status.GetPawnStatusELevel(type);
-            int val = status.GetPawnStatusLevel(type).Status;
+            EPawnLevel lvl = status.GetStudyLevel(type);
+            int val = status.GetStudyStatus(type);
             Widgets.LabelFit(rect, $"{tag}:{lvl}({val})");
         }
 

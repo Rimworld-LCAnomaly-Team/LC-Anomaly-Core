@@ -225,10 +225,10 @@ namespace LCAnomalyCore.UI
             Text.Font = GameFont.Tiny;
             Text.Anchor = TextAnchor.MiddleLeft;
             GUI.color = textColor;
-            string levelTag = $"{label} {status.GetPawnStatusELevel(type)}";
+            string levelTag = $"{label} {status.GetStudyLevel(type)}";
             Widgets.LabelFit(new Rect(rect.x, rect.y, 108f, rect.height), levelTag);
 
-            int val = status.GetPawnStatusLevel(type).Status;
+            int val = status.GetStudyStatus(type);
             Text.Anchor = TextAnchor.MiddleRight;
             Widgets.Label(new Rect(rect.x + 110f, rect.y, 34f, rect.height), val.ToString());
 

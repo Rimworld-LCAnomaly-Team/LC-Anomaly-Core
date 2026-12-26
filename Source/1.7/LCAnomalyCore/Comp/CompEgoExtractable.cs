@@ -128,12 +128,41 @@ namespace LCAnomalyCore.Comp
         public virtual int GetMaxExtractAmount(EGO_TYPE type)
         {
             int baseMax = type == EGO_TYPE.Weapon ? Props.amountMaxWeapon : Props.amountMaxArmor;
-            if (baseMax <= 0)
+            if (baseMax <= 0 || (type == EGO_TYPE.Weapon && Props.weaponSuppressionOnly))
             {
                 return baseMax;
             }
 
             return baseMax + DepartmentCoreUtility.GetEgoExtractionCapBonus(parent?.MapHeld);
+        }
+
+        private bool AvailableForExtraction(EGO_TYPE type) => type switch
+        {
+            EGO_TYPE.Weapon => Props.weaponExtracted != null && !Props.weaponSuppressionOnly,
+            EGO_TYPE.Armor => Props.armorExtracted != null,
+            _ => false
+        };
+
+        /// <summary>仅由真实镇压回调调用。按全局游戏日计数，落地成功才消耗次数。</summary>
+        public bool TryGrantSuppressionWeapon(Map map, IntVec3 cell)
+        {
+            if (!Props.weaponSuppressionOnly || Props.weaponExtracted == null ||
+                map == null || !cell.InBounds(map) || !EntityComp.Escaped) return false;
+            component.TryGetAnomalyStatusSaved(parent.def, out var saved);
+            int day = GenTicks.TicksGame / GenDate.TicksPerDay + 1;
+            if (saved.lastSuppressionDayPlusOne == day ||
+                saved.ExtractedEgoWeaponAmount >= Props.amountMaxWeapon) return false;
+
+            Thing gift = ThingMaker.MakeThing(Props.weaponExtracted);
+            if (gift == null || !GenPlace.TryPlaceThing(gift, cell, map, ThingPlaceMode.Near) || !gift.Spawned)
+                return false;
+            saved.lastSuppressionDayPlusOne = day;
+            saved.ExtractedEgoWeaponAmount++;
+            component.AnomalyStatusSavedDict[parent.def] = saved;
+            OnAnyEgoExtracted?.Invoke(this, EGO_TYPE.Weapon, Props.weaponExtracted);
+            Messages.Message("EGOExtractSucceedText".Translate() + gift.LabelCap, gift,
+                MessageTypeDefOf.TaskCompletion, false);
+            return true;
         }
 
         /// <summary>
@@ -143,7 +172,7 @@ namespace LCAnomalyCore.Comp
         /// <returns></returns>
         protected virtual bool CheckIfExtractEGO(EGO_TYPE type)
         {
-            return !HasReachedMaxExtractAmount(type) && PeBoxComp?.Props.peBoxDef != null
+            return AvailableForExtraction(type) && !HasReachedMaxExtractAmount(type) && PeBoxComp?.Props.peBoxDef != null
                 && PeBoxComp.CurAmountIndiPebox >= GetExtractPeBoxCost(type);
         }
 
@@ -195,15 +224,30 @@ namespace LCAnomalyCore.Comp
         protected virtual bool CheckIfEGOExtractUnlocked()
         {
             //没有收容和研究组件固定不允许提取
-            if (HoldingTargetComp == null || EntityComp.StudyUnlocksComp == null)
+            if (HoldingTargetComp == null || EntityComp?.StudyUnlocksComp == null)
                 return false;
 
             //逃离中不允许提取
             if (HoldingTargetComp.isEscaping)
                 return false;
 
-            //到达设定的解锁等级后才允许提取
-            return EntityComp.StudyUnlocksComp.Progress >= Props.unlockLevel;
+            // 保留原有虚方法作为总开关。单项缺失或仅镇压掉落时，不提前开放提取。
+            return CanShowExtraction(EGO_TYPE.Weapon) || CanShowExtraction(EGO_TYPE.Armor);
+        }
+
+        private bool CanShowExtraction(EGO_TYPE type)
+        {
+            if (!AvailableForExtraction(type)) return false;
+            int required = type == EGO_TYPE.Weapon ? Props.WeaponUnlockLevel : Props.ArmorUnlockLevel;
+            return EntityComp.StudyUnlocksComp.Progress >= required;
+        }
+
+        private void TryExtractFromCommand(EGO_TYPE type)
+        {
+            // 命令可能在出逃、换绑或读档前生成。执行时再核实收容状态和该项的观察等级。
+            if (parent.Destroyed || HoldingTargetComp?.CurrentlyHeld != true ||
+                !CheckIfEGOExtractUnlocked() || !CanShowExtraction(type)) return;
+            ExtractEGO(type);
         }
 
         /// <summary>
@@ -254,37 +298,41 @@ namespace LCAnomalyCore.Comp
                     int maxArmor = GetMaxExtractAmount(EGO_TYPE.Armor);
                     int armorCost = GetExtractPeBoxCost(EGO_TYPE.Armor);
 
-                    //提取EGO武器
-                    yield return new Command_Action
+                    if (CanShowExtraction(EGO_TYPE.Weapon))
                     {
-                        icon = ContentFinder<UnityEngine.Texture2D>.Get(Props.weaponIconPath),
-                        defaultLabel = "ExtractEGOWeaponCommandText".Translate(),
-                        defaultDesc = $"{"ExtractEGOCommandText".Translate()}{CurAmountWeapon}/{maxWeapon}"
-                        + $"\n{"ExtractEGONeedPeboxAmountCommandText".Translate()}{weaponCost}"
-                        + $"\n{"IndiPeBoxAmountCommandText".Translate()}{saved.IndiPeBoxAmount}",
-                        Disabled = HasReachedMaxExtractAmount(EGO_TYPE.Weapon),
-                        disabledReason = "ExtractEGODisabledReasonText".Translate(),
-                        action = delegate
+                        yield return new Command_Action
                         {
-                            ExtractEGO(EGO_TYPE.Weapon);
-                        }
-                    };
+                            icon = ContentFinder<UnityEngine.Texture2D>.Get(Props.weaponIconPath),
+                            defaultLabel = "ExtractEGOWeaponCommandText".Translate(),
+                            defaultDesc = $"{"ExtractEGOCommandText".Translate()}{CurAmountWeapon}/{maxWeapon}"
+                            + $"\n{"ExtractEGONeedPeboxAmountCommandText".Translate()}{weaponCost}"
+                            + $"\n{"IndiPeBoxAmountCommandText".Translate()}{saved.IndiPeBoxAmount}",
+                            Disabled = HasReachedMaxExtractAmount(EGO_TYPE.Weapon),
+                            disabledReason = "ExtractEGODisabledReasonText".Translate(),
+                            action = delegate
+                            {
+                                TryExtractFromCommand(EGO_TYPE.Weapon);
+                            }
+                        };
+                    }
 
-                    //提取EGO装备
-                    yield return new Command_Action
+                    if (CanShowExtraction(EGO_TYPE.Armor))
                     {
-                        icon = ContentFinder<UnityEngine.Texture2D>.Get(Props.armorIconPath),
-                        defaultLabel = "ExtractEGOArmorCommandText".Translate(),
-                        defaultDesc = $"{"ExtractEGOCommandText".Translate()}{CurAmountArmor}/{maxArmor}"
-                        + $"\n{"ExtractEGONeedPeboxAmountCommandText".Translate()}{armorCost}"
-                        + $"\n{"IndiPeBoxAmountCommandText".Translate()}{saved.IndiPeBoxAmount}",
-                        Disabled = HasReachedMaxExtractAmount(EGO_TYPE.Armor),
-                        disabledReason = "ExtractEGODisabledReasonText".Translate(),
-                        action = delegate
+                        yield return new Command_Action
                         {
-                            ExtractEGO(EGO_TYPE.Armor);
-                        }
-                    };
+                            icon = ContentFinder<UnityEngine.Texture2D>.Get(Props.armorIconPath),
+                            defaultLabel = "ExtractEGOArmorCommandText".Translate(),
+                            defaultDesc = $"{"ExtractEGOCommandText".Translate()}{CurAmountArmor}/{maxArmor}"
+                            + $"\n{"ExtractEGONeedPeboxAmountCommandText".Translate()}{armorCost}"
+                            + $"\n{"IndiPeBoxAmountCommandText".Translate()}{saved.IndiPeBoxAmount}",
+                            Disabled = HasReachedMaxExtractAmount(EGO_TYPE.Armor),
+                            disabledReason = "ExtractEGODisabledReasonText".Translate(),
+                            action = delegate
+                            {
+                                TryExtractFromCommand(EGO_TYPE.Armor);
+                            }
+                        };
+                    }
                 }
             }
         }

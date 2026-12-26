@@ -85,6 +85,10 @@
   <LC_Stat_FinalWeaponDamage>Effective Attack Damage: {0}</LC_Stat_FinalWeaponDamage>
   <LC_Stat_FinalSkillDamage>Total Skill Damage: {0}</LC_Stat_FinalSkillDamage>
 
+  <LC_SkillStage_FourColors>RED / WHITE / BLACK / PALE</LC_SkillStage_FourColors>
+  <LC_SkillStage_RandomColor>Random color per hit (PALE uses a percentage)</LC_SkillStage_RandomColor>
+  <LC_SkillStage_AxeFirst>First cut (higher against bleeding targets)</LC_SkillStage_AxeFirst>
+  <LC_SkillStage_AxeBleed>Follow-up against a bleeding target</LC_SkillStage_AxeBleed>
   <LC_SkillStage_Hit>Primary hit</LC_SkillStage_Hit>
   <LC_SkillStage_Beat1>First beat</LC_SkillStage_Beat1>
   <LC_SkillStage_Beat2>Second beat</LC_SkillStage_Beat2>
@@ -136,4 +140,5 @@
   <LC_Settings_EnforceEgoRequirementsDesc>When enabled, colonists must reach the required Lobotomy Corporation Employee Grade (HE=II, WAW=III, ALEPH=IV) to equip or wear authored E.G.O weapons and suits.</LC_Settings_EnforceEgoRequirementsDesc>
   <LC_Settings_MaskCodexWorkPreview>Hide Work Success Preview Until Codex Unlock</LC_Settings_MaskCodexWorkPreview>
   <LC_Settings_MaskCodexWorkPreviewDesc>When enabled, work preference success percentages in the containment work dialog remain hidden until you unlock that Abnormality's Work Preferences in the Codex.</LC_Settings_MaskCodexWorkPreviewDesc>
+  <LC_EgoReq_AllVirtues>Every virtue must reach level {0}.</LC_EgoReq_AllVirtues>
 </LanguageData>

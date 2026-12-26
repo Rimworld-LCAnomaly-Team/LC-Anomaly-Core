@@ -85,6 +85,10 @@
   <LC_Stat_FinalWeaponDamage>有效攻击伤害：{0}</LC_Stat_FinalWeaponDamage>
   <LC_Stat_FinalSkillDamage>技能总伤害：{0}</LC_Stat_FinalSkillDamage>
 
+  <LC_SkillStage_FourColors>红 / 白 / 黑 / 苍白</LC_SkillStage_FourColors>
+  <LC_SkillStage_RandomColor>随机四色（抽到苍白时按百分比计算）</LC_SkillStage_RandomColor>
+  <LC_SkillStage_AxeFirst>第一斩（对流血目标增伤）</LC_SkillStage_AxeFirst>
+  <LC_SkillStage_AxeBleed>第二斩（流血目标）</LC_SkillStage_AxeBleed>
   <LC_SkillStage_Hit>主段伤害</LC_SkillStage_Hit>
   <LC_SkillStage_Beat1>首拍打击</LC_SkillStage_Beat1>
   <LC_SkillStage_Beat2>次拍打击</LC_SkillStage_Beat2>
@@ -136,4 +140,5 @@
   <LC_Settings_EnforceEgoRequirementsDesc>开启后，殖民者必须激活部门员工档案并达到对应综合等级（HE=II / WAW=III / ALEPH=IV），方可装备或穿戴对应风险等级的原创 E.G.O 武器与护甲。</LC_Settings_EnforceEgoRequirementsDesc>
   <LC_Settings_MaskCodexWorkPreview>未解密工作偏好时隐藏工作成功率预览</LC_Settings_MaskCodexWorkPreview>
   <LC_Settings_MaskCodexWorkPreviewDesc>开启后，若尚未在管理档案图鉴中解锁对应异想体的“工作偏好矩阵”，收容工作面板将隐藏具体的预估成功率数字与档位。</LC_Settings_MaskCodexWorkPreviewDesc>
+  <LC_EgoReq_AllVirtues>四项属性都需要达到 {0} 级。</LC_EgoReq_AllVirtues>
 </LanguageData>

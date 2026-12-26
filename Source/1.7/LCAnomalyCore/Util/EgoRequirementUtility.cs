@@ -36,14 +36,16 @@ namespace LCAnomalyCore.Util
             if (def.IsWeapon && FourColorOverrides.TryGetWeaponProfile(def, out FourColorOverrides.ResolvedWeaponProfile wp) && wp.isAuthoredEgo)
             {
                 riskLevel = wp.riskLevel;
-                requiredLevel = GetMinimumEmployeeLevelForRisk(riskLevel);
+                requiredLevel = def.GetModExtension<ModExtensions.FourColorWeaponExtension>()?.requireAllVirtues == true
+                    ? EPawnLevel.V : GetMinimumEmployeeLevelForRisk(riskLevel);
                 return true;
             }
 
             if (def.IsApparel && FourColorOverrides.TryGetApparelProfile(def, out FourColorOverrides.ResolvedApparelProfile ap) && ap.isAuthoredEgo)
             {
                 riskLevel = ap.riskLevel;
-                requiredLevel = GetMinimumEmployeeLevelForRisk(riskLevel);
+                requiredLevel = def.GetModExtension<ModExtensions.FourColorApparelExtension>()?.requireAllVirtues == true
+                    ? EPawnLevel.V : GetMinimumEmployeeLevelForRisk(riskLevel);
                 return true;
             }
 
@@ -75,6 +77,16 @@ namespace LCAnomalyCore.Util
             }
 
             CompPawnStatus status = pawn.GetComp<CompPawnStatus>();
+            if (status?.Enabled == true && (thing.def.GetModExtension<ModExtensions.FourColorWeaponExtension>()?.requireAllVirtues == true
+                || thing.def.GetModExtension<ModExtensions.FourColorApparelExtension>()?.requireAllVirtues == true))
+            {
+                foreach (EPawnStatus virtue in System.Enum.GetValues<EPawnStatus>())
+                    if (status.GetStudyLevel(virtue) < requiredLevel)
+                    {
+                        cantReason = "LC_EgoReq_AllVirtues".Translate(requiredLevel.ToString());
+                        return false;
+                    }
+            }
             if (status == null || !status.Enabled || status.SingleLevel < requiredLevel)
             {
                 string currentGrade = status != null && status.Enabled

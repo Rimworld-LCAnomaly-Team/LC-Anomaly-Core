@@ -14,7 +14,8 @@ namespace LCAnomalyCore.Patch
     {
         public static void Postfix(Pawn __instance, ref bool __result)
         {
-            if (!__result && Patch_RoomContainment.IsContainedInRoom(__instance))
+            if (!__result && (Patch_RoomContainment.IsContainedInRoom(__instance)
+                || (__instance is LC_EntityBasePawn abnormality && abnormality.EntityComp?.SuppressAutoTarget == true)))
             {
                 __result = true;
             }

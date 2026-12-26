@@ -35,6 +35,15 @@ internal static class EgoSkillValidation
             TwilightPreview.ExportArchive(worker,def.defName["EgoWeapon_".Length..],"idle");
             var ability=weapon.GetComp<CompEquippableAbility>().AbilityForReading;
             var effect=ability.comps.OfType<CompAbilityEffect>().Single(c=>c.GetType().Assembly.GetName().Name=="LCAbnormalities");
+            LCAnomalyCore.Buildings.Building_AbnormalityContainmentTerminal sanctuary=null;
+            if (def.defName=="EgoWeapon_WhiteNight")
+            {
+                if (effect.Valid(new LocalTargetInfo(ally)) || effect.AICanTargetNow(hostile) || !effect.GizmoDisabled(out _))
+                    throw new InvalidOperationException("Paradise Lost available without WhiteNight");
+                sanctuary=GameplayValidation.SpawnTestContainmentTerminal(map);
+                if (!sanctuary.TryCaptureThing(ThingMaker.MakeThing(ThingDef.Named("WhiteNightEgg"))) ||
+                    effect.GizmoDisabled(out _)) throw new InvalidOperationException("Paradise Lost inactive with WhiteNight");
+            }
             if (effect.Valid(new LocalTargetInfo(worker))) throw new InvalidOperationException("Self targeting "+def);
             foreach(var p in new[]{ally,neutral,hostile})
             {
@@ -45,6 +54,14 @@ internal static class EgoSkillValidation
                     throw new InvalidOperationException("Automatic friendly fire "+def);
             }
             if(!effect.AICanTargetNow(hostile)) throw new InvalidOperationException("AI no enemy "+def);
+            if (sanctuary!=null)
+            {
+                var present=sanctuary.HeldPawn;
+                sanctuary.EjectContents();
+                present.Destroy();
+                GameplayValidation.CleanupTestContainmentTerminal(sanctuary);
+                if (effect.Valid(new LocalTargetInfo(ally))) throw new InvalidOperationException("Paradise Lost stayed enabled after removal");
+            }
             count++;
         }
         foreach(var p in new[]{ally,neutral,hostile,worker}) p.Destroy();
@@ -95,7 +112,7 @@ internal static class EgoSkillValidation
         Log.Message("[LC17] Friendly cast survived save/load, restored sanity once, stopped on disarm.");
     }
 
-    internal static void Motion(Pawn worker,Pawn foe,Ability ability,string name)
+    internal static void Motion(Pawn worker,Pawn foe,Ability ability,string name,bool exportFrames=true)
     {
         var def=worker.equipment.Primary.def;
         if(ability.def.iconPath!="UI/WeaponSkills/Archive/"+name ||
@@ -103,16 +120,16 @@ internal static class EgoSkillValidation
             throw new InvalidOperationException("Skill icon "+name);
         if(!EgoWeaponAnimationManager.TryGetHandler(def.defName,out var handler)) throw new InvalidOperationException(name);
         handler.OnNormalMeleeAttack(worker,worker.equipment.Primary,foe,null);
-        Sample(worker,name,"melee");
+        Sample(worker,name,"melee",exportFrames);
         if(def.IsRangedWeapon)
         {
             Traverse.Create(handler).Method("Fire",worker,worker.equipment.Primary,new LocalTargetInfo(foe)).GetValue();
-            Sample(worker,name,"shot");
+            Sample(worker,name,"shot",exportFrames);
         }
         ability.comps.OfType<CompAbilityEffect>().Single().Apply(foe,LocalTargetInfo.Invalid);
         if (!EgoWeaponAnimationManager.IsPlaying(worker,"ArchiveSkill"))
             throw new InvalidOperationException("Could not cast "+name);
-        Sample(worker,name,"art");
+        Sample(worker,name,"art",exportFrames);
         var runner=worker.Map.listerThings.ThingsOfDef(ThingDef.Named("LC_ArchiveTechnique")).Single();
         var data=Traverse.Create(runner);
         var tick=data.Method("Tick");
@@ -129,10 +146,10 @@ internal static class EgoSkillValidation
             throw new InvalidOperationException("Technique cleanup "+name);
     }
 
-    private static void Sample(Pawn pawn,string name,string mode)
+    private static void Sample(Pawn pawn,string name,string mode,bool exportFrames)
     {
         if(!EgoWeaponAnimationManager.TryGetActive(pawn,out var play)) throw new InvalidOperationException(name+" "+mode);
-        TwilightPreview.ExportArchive(pawn,name,mode);
+        if(exportFrames) TwilightPreview.ExportArchive(pawn,name,mode);
         int start=play.StartTick;
         foreach(float angle in new[]{90f,270f})
         {

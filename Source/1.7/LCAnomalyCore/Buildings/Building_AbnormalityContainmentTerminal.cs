@@ -295,7 +295,8 @@ namespace LCAnomalyCore.Buildings
             if (this.IsHashIntervalTick(60))
             {
                 bool roomOk = IsRoomValidForContainment(out _);
-                bool pawnInside = boundPawn.GetRoom() == ContainmentRoom;
+                bool pawnInside = boundPawn.GetRoom() == ContainmentRoom
+                    || boundPawn.TryGetComp<CompAbnormality>()?.OnContainmentExcursion == true;
                 if (!roomOk || !pawnInside)
                 {
                     breachGraceTicks += 60;
@@ -1100,6 +1101,7 @@ namespace LCAnomalyCore.Buildings
                 return "TOOL";
             }
 
+            if (cachedEntity?.WorkLabel(CurWorkType) is string special) return special;
             string tipKey = "TipDialogWorkType_" + CurWorkType;
             if (tipKey.CanTranslate())
             {
@@ -1506,6 +1508,10 @@ namespace LCAnomalyCore.Buildings
                 {
                     yield return toolGizmo;
                 }
+            }
+            else if (cachedEntity?.ReplacesStandardWork == true)
+            {
+                foreach (var action in cachedEntity.GetPlatformGizmos()) yield return action;
             }
             else if (CompWorkable != null)
             {

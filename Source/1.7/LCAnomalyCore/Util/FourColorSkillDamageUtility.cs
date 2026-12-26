@@ -31,6 +31,7 @@ namespace LCAnomalyCore.Util
             public AbilityDef abilityDef;
             public FourColorDamageType primaryType;
             public FourColorDamageType secondaryType;
+            public string damageTypeLabelKey;
             public float weaponEffMultiplier;
             public float totalMin;
             public float totalMax;
@@ -40,7 +41,7 @@ namespace LCAnomalyCore.Util
 
         public static void ResolveSkillIcons(StatRequest req, out FourColorDamageType primary, out FourColorDamageType secondary)
         {
-            if (TryResolveSkillInfo(req, out ResolvedSkillInfo info))
+            if (TryResolveSkillInfo(req, out ResolvedSkillInfo info) && info.damageTypeLabelKey.NullOrEmpty())
             {
                 primary = info.primaryType;
                 secondary = info.secondaryType;
@@ -210,6 +211,7 @@ namespace LCAnomalyCore.Util
             info = new ResolvedSkillInfo
             {
                 abilityDef = abilityDef,
+                damageTypeLabelKey = ext?.damageTypeLabelKey,
                 primaryType = primaryType,
                 secondaryType = secondaryType,
                 weaponEffMultiplier = weaponEffMult,

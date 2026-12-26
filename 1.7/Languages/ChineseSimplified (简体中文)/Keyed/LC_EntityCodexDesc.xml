@@ -46,6 +46,7 @@
   <LC_Codex_AttackTypeLine>主要攻击类型：{0}  ·  等级：{1}</LC_Codex_AttackTypeLine>
   <LC_Codex_CombatVitalsLine>基础生命指数：{0}  ·  移动速度：{1}</LC_Codex_CombatVitalsLine>
 
+  <LC_Codex_EgoSuppression>镇压奖励 {0}  ·  每日限一件</LC_Codex_EgoSuppression>
   <LC_Codex_EgoWeaponSummary>已提取：{0}  ·  消耗：{1} PE-Box  ·  观察 Lv.{2}</LC_Codex_EgoWeaponSummary>
   <LC_Codex_EgoArmorSummary>已提取：{0}  ·  消耗：{1} PE-Box  ·  观察 Lv.{2}</LC_Codex_EgoArmorSummary>
   <LC_Codex_EgoGiftSummary>饰品掉落率：{0}  ·  观察 Lv.{1}</LC_Codex_EgoGiftSummary>

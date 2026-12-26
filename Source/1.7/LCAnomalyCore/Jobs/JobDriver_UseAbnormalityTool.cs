@@ -12,6 +12,9 @@ namespace LCAnomalyCore.Jobs
     public class JobDriver_UseAbnormalityTool : JobDriver
     {
         // 读档时 JobDriver 只重建 toil，已经开始的持续交互不会重跑 initAction。
+        /// <summary>已经走到工具旁，尚未进入或使用。允许异想体联动响应工具接触。</summary>
+        public static event Action<Pawn, CompAbnormalityTool> OnToolContact;
+
         private int sessionTicks;
         private int tickAccumulator;
         private bool started;
@@ -44,6 +47,12 @@ namespace LCAnomalyCore.Jobs
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
             return pawn.Reserve(job.targetA, job, 1, -1, null, errorOnFailed);
+        }
+
+        private void NotifyContact()
+        {
+            if (pawn.Spawned && !pawn.Dead && ToolComp != null && ToolComp.ActiveEquipper != pawn)
+                OnToolContact?.Invoke(pawn, ToolComp);
         }
 
         protected override IEnumerable<Toil> MakeNewToils()
@@ -80,6 +89,7 @@ namespace LCAnomalyCore.Jobs
                     }
                 };
                 enter.defaultCompleteMode = ToilCompleteMode.Instant;
+                enter.AddPreInitAction(NotifyContact);
                 yield return enter;
                 yield break;
             }
@@ -173,6 +183,7 @@ namespace LCAnomalyCore.Jobs
                     channel.PlaySustainerOrSound(comp.Props.soundUsing);
                 }
 
+                channel.AddPreInitAction(NotifyContact);
                 yield return channel;
                 yield break;
             }
@@ -190,6 +201,7 @@ namespace LCAnomalyCore.Jobs
                 wait.PlaySustainerOrSound(comp.Props.soundUsing);
             }
 
+            wait.AddPreInitAction(NotifyContact);
             yield return wait;
 
             Toil complete = ToilMaker.MakeToil("CompleteUseAbnormalityTool");

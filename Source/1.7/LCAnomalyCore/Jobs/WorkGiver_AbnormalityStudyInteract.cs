@@ -15,6 +15,14 @@ namespace LCAnomalyCore.Jobs
         public static event System.Func<Pawn, string> StudyRestriction;
 
         /// <inheritdoc />
+        public static string RestrictionFor(Pawn pawn, Thing subject)
+        {
+            if (StudyRestriction is { } checks)
+                foreach (var check in System.Delegate.EnumerateInvocationList(checks))
+                    if (check(pawn) is string reason) return reason;
+            return subject?.TryGetComp<CompAbnormality>()?.StudyRestrictionFor(pawn);
+        }
+
         public override bool ShouldSkip(Pawn pawn, bool forced = false)
         {
             //如果没有CompPawnStatus组件或属性未激活，则不兼容
@@ -36,7 +44,7 @@ namespace LCAnomalyCore.Jobs
         /// <inheritdoc />
         public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
         {
-            if (StudyRestriction?.Invoke(pawn) is string restriction)
+            if (RestrictionFor(pawn, (t as IAbnormalityContainmentUnit)?.HeldPawn) is string restriction)
             {
                 if (forced) JobFailReason.Is(restriction);
                 return false;

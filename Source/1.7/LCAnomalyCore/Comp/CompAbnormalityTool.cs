@@ -156,6 +156,8 @@ namespace LCAnomalyCore.Comp
             }
         }
 
+        public static event System.Func<Pawn,string> UseRestriction;
+
         /// <summary>判断指定殖民者是否满足使用该工具型异想体的前提条件。</summary>
         public virtual AcceptanceReport CanUseTool(Pawn pawn)
         {
@@ -168,6 +170,10 @@ namespace LCAnomalyCore.Comp
             {
                 return false;
             }
+
+            if (pawn != activeEquipper && UseRestriction is { } checks)
+                foreach (var check in System.Delegate.EnumerateInvocationList(checks))
+                    if (check(pawn) is string restriction) return restriction;
 
             if (Props.toolMode == AbnormalityToolMode.Continuous && IsActiveContinuous)
             {
@@ -738,7 +744,7 @@ namespace LCAnomalyCore.Comp
         }
 
         /// <summary>根据工具交互方式（内部封闭进入格内 vs 外部相邻）返回寻路终点模式。</summary>
-        public PathEndMode GetInteractionPathEndMode(Thing target)
+        public virtual PathEndMode GetInteractionPathEndMode(Thing target)
         {
             if (Props.enclosesUserInside && target != null && target.def.passability != Traversability.Impassable)
             {

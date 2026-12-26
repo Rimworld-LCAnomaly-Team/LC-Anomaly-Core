@@ -169,6 +169,8 @@ namespace LCAnomalyCore.Comp
         /// <returns>治疗消耗倍率</returns>
         public int DoHeal(Pawn employee, float curFuel)
         {
+            if (employee?.equipment?.Primary?.def.GetModExtension<ModExtensions.FourColorWeaponExtension>()?.preventDepartmentHealing == true)
+                return 0;
             int times = 0;
             float unitConsume = DepartmentCoreUtility.GetEffectiveHealFuelCost(Props.healConsumeAmount);
             int maxTimes = unitConsume > 0f ? (int)(curFuel / unitConsume) : 999;

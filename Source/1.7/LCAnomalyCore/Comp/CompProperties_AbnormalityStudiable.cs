@@ -12,6 +12,9 @@ namespace LCAnomalyCore.Comp
         /// <summary>表示 <c>frequencyTicks</c>。</summary>
         public int frequencyTicks = -1;
 
+        /// <summary>每箱基础工作时间。默认沿用五秒，教学单位可指定自己的节拍。</summary>
+        public int ticksPerBox = 300;
+
         /// <summary>表示 <c>studyAmountToComplete</c>。</summary>
         public float studyAmountToComplete = -1f;
 

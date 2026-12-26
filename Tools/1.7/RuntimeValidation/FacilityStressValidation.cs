@@ -15,11 +15,17 @@ namespace LC17Validation;
 internal static class FacilityStressValidation
 {
     private const int EmployeeCount = 12;
-    private static readonly string[] Breaches =
-    {
-        "FuneralOfDeadButterflies", "ScarecrowSearchingForWisdom", "AllAroundHelper",
-        "FragmentOfTheUniverse", "Schadenfreude"
-    };
+    // Plague Doctor and WhiteNight have separate eggs but share a single place
+    // in a working facility. Check every Def, then test one phase at a time.
+    private const int StandardCount = 64;
+    private static readonly bool Revealed = Environment.GetEnvironmentVariable("LC17_STRESS_WHITENIGHT") == "1";
+    private const int ToolCount = 17;
+    private const int ExpectedCount = StandardCount + ToolCount;
+    // The original five are kept as a comparison group. Run each group on its own isolated map.
+    private static readonly string[] Breaches = Environment.GetEnvironmentVariable("LC17_STRESS_ORCHARD") == "1"
+        ? ["SnowWhiteApple", "Alriune", "Firebird", "CloudedMonk", "ForsakenMurderer"]
+        : ["FuneralOfDeadButterflies", "ScarecrowSearchingForWisdom", "AllAroundHelper",
+           "FragmentOfTheUniverse", "Schadenfreude"];
 
     private static int Ticks(string name, int fallback) =>
         int.TryParse(Environment.GetEnvironmentVariable(name), out int ticks) ? Math.Clamp(ticks, 60, 600000) : fallback;
@@ -36,8 +42,14 @@ internal static class FacilityStressValidation
         Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
         Log.Message($"[LC17 Stress] mode={(loading ? "load" : "new")} sampleTicks={ticks} map={map.Size} " +
             $"tick={Find.TickManager.TicksGame} runtime={Environment.Version} ui=false");
-        var eggs = DefDatabase<EggDef>.AllDefsListForReading.OrderBy(d => d.defName, StringComparer.Ordinal).ToArray();
-        Require(eggs.Length == 29, $"expected 29 egg defs, found {eggs.Length}");
+        var allEggs = DefDatabase<EggDef>.AllDefsListForReading;
+        Require(allEggs.Count == ExpectedCount + 1, $"expected {ExpectedCount + 1} egg defs, found {allEggs.Count}");
+        string phase = Revealed ? "WhiteNight" : "PlagueDoctor";
+        string excluded = Revealed ? "PlagueDoctorEgg" : "WhiteNightEgg";
+        var eggs = allEggs.Where(d => d.defName != excluded).OrderBy(d => d.defName, StringComparer.Ordinal).ToArray();
+        Require(eggs.Length == ExpectedCount && eggs.Any(d => d.defName == phase + "Egg"), "missing advent phase egg");
+        Log.Message($"[LC17 Stress] {allEggs.Count} egg definitions, {eggs.Length} rooms, phase={phase}");
+        Log.Message("[LC17 Stress] planned breaches: " + string.Join(", ", Breaches));
         if (!loading)
         {
             Measure(map, "baseline", ticks);
@@ -67,6 +79,7 @@ internal static class FacilityStressValidation
             }
             Measure(map, "full_idle", ticks);
             CheckFacility(map, rooms, cores);
+            CollectionValidation.CheckWork(rooms, employees[0], afterLoad: false);
             StartWork(map, rooms, employees);
             // Keep the save inside the first work orders, independently of the requested soak duration.
             Measure(map, "concurrent_work", Math.Min(600, ticks));
@@ -80,6 +93,7 @@ internal static class FacilityStressValidation
         var loaded = map.listerBuildings.AllBuildingsColonistOfClass<RoomTerminal>().ToArray();
         var departments = map.listerBuildings.AllBuildingsColonistOfClass<Building_DepartmentCore>().ToArray();
         CheckFacility(map, loaded, departments);
+        CollectionValidation.CheckWork(loaded, null, afterLoad: true);
         Require(loaded.Count(t => t.IsStudySessionActive && t.ActiveStudier?.CurJob?.def ==
             LCAnomalyCore.Defs.JobDefOf.LC_AbnormalityStudyInteract) >= 2, "study sessions did not resume");
         Measure(map, "reloaded_work", Math.Min(300, ticks));
@@ -177,14 +191,20 @@ internal static class FacilityStressValidation
 
     private static void CheckFacility(Map map, RoomTerminal[] rooms, Building_DepartmentCore[] cores)
     {
-        Require(rooms.Length == 29, "expected 29 rooms, found " + rooms.Length);
+        Require(rooms.Length == ExpectedCount, $"expected {ExpectedCount} rooms, found {rooms.Length}");
         foreach (var room in rooms)
         {
             Require(room.IsRoomValidForContainment(out string reason), $"invalid room {room.Position}: {reason}");
             Require(room.HeldPawn?.Spawned == true, $"missing occupant at {room.Position}");
         }
-        Require(rooms.Select(t => t.HeldPawn.def).Distinct().Count() == 29 && rooms.Count(t => t.IsHoldingTool) == 7,
-            "expected 22 different entities and 7 tools");
+        Require(rooms.Select(t => t.HeldPawn.def).Distinct().Count() == ExpectedCount && rooms.Count(t => t.IsHoldingTool) == ToolCount,
+            $"expected {StandardCount} different entities and {ToolCount} tools");
+        foreach (string form in new[] { "PlagueDoctor", "WhiteNight" })
+        {
+            bool expected = (form == "WhiteNight") == Revealed;
+            Require(rooms.Any(t => t.HeldPawn.def.defName == form) == expected, "incorrect occupant for " + form);
+            Require(ExtractUtil.IsEligibleForExtraction(ThingDef.Named(form + "Egg")) == expected, "incorrect extraction phase for " + form);
+        }
         Require(cores.Length == 10, "missing department cores");
         CheckPower(cores);
         var employees = new HashSet<Pawn>();

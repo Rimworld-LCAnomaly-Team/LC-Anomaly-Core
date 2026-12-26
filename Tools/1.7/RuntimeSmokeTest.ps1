@@ -2,7 +2,7 @@
     [string]$RimWorldRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path,
     [ValidateSet('English', 'ChineseSimplified')][string]$Language = 'English',
     [ValidateSet('WithoutAnomaly', 'All', 'BaseGame')][string]$DlcProfile = 'WithoutAnomaly',
-    [ValidateSet('Family','Release','Starter','Stress','Races','Ancot','Miho','Monolyn')][string]$Suite = 'Family',
+    [ValidateSet('Family','Release','Signals','Advent','AdventRecovery','AdventLive','AdventAftercare','Starter','Training','Gifts','Contact','Duel','Continuity','Stress','Races','Ancot','Miho','Monolyn')][string]$Suite = 'Family',
     [switch]$StartupOnly,
     [string]$LoadSave,
     [int]$TimeoutSeconds = 180,
@@ -77,6 +77,16 @@ if (-not $runInBgNode) {
     $prefs.DocumentElement.AppendChild($runInBgNode) | Out-Null
 }
 $runInBgNode.InnerText = 'True'
+# The hidden full-screen Waylith swap chain can stop presenting UI frames while the
+# simulation still runs. Pin only the isolated profile so Repaint is exercised too.
+foreach ($entry in @{fullscreen='False'; screenWidth='1320'; screenHeight='800'}.GetEnumerator()) {
+    $node = $prefs.SelectSingleNode('/PrefsData/' + $entry.Key)
+    if (-not $node) {
+        $node = $prefs.CreateElement($entry.Key)
+        $prefs.DocumentElement.AppendChild($node) | Out-Null
+    }
+    $node.InnerText = $entry.Value
+}
 $prefs.Save($prefsPath)
 $previousEnabled = $env:LC17_RUNTIME_TEST
 $previousMode = $env:LC17_TEST_MODE

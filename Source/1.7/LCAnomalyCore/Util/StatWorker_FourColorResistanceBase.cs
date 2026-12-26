@@ -43,7 +43,9 @@ namespace LCAnomalyCore.Util
 
             if (td.IsApparel && FourColorOverrides.TryGetApparelProfile(td, out FourColorOverrides.ResolvedApparelProfile ap))
             {
-                float baseRes = Mathf.Max(0f, ap.ResistanceFor(DamageType));
+                float configured = ap.ResistanceFor(DamageType);
+                Pawn wearer = req.HasThing ? (req.Thing as Apparel)?.Wearer : null;
+                float baseRes = Mathf.Max(0f, td.GetModExtension<FourColorApparelExtension>()?.WornResistance(wearer, DamageType, configured) ?? configured);
                 return req.HasThing
                     ? Mathf.Max(0f, FourColorOverrides.ApplyApparelQuality(baseRes, req.Thing, ap.isAuthoredEgo))
                     : baseRes;
@@ -83,7 +85,9 @@ namespace LCAnomalyCore.Util
             var sb = new StringBuilder();
             if (td.IsApparel && FourColorOverrides.TryGetApparelProfile(td, out FourColorOverrides.ResolvedApparelProfile ap))
             {
-                float baseRes = Mathf.Max(0f, ap.ResistanceFor(DamageType));
+                float configured = ap.ResistanceFor(DamageType);
+                Pawn wearer = req.HasThing ? (req.Thing as Apparel)?.Wearer : null;
+                float baseRes = Mathf.Max(0f, td.GetModExtension<FourColorApparelExtension>()?.WornResistance(wearer, DamageType, configured) ?? configured);
                 sb.AppendLine("LC_Stat_ApparelBaseResist".Translate(baseRes.ToString("0.##")));
                 if (req.HasThing)
                 {
